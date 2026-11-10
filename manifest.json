@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "AutoQuill",
+  "version": "0.1.0",
+  "description": "Offline form-autofill for Google Forms & Typeform using your saved profile data. No AI, no network calls, no auto-submit.",
+  "permissions": ["storage", "activeTab"],
+  "action": {
+    "default_popup": "src/popup/index.html",
+    "default_icon": {
+      "16": "src/assets/icon-16.png",
+      "48": "src/assets/icon-48.png",
+      "128": "src/assets/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "src/assets/icon-16.png",
+    "48": "src/assets/icon-48.png",
+    "128": "src/assets/icon-128.png"
+  },
+  "background": {
+    "service_worker": "src/background/index.ts",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://docs.google.com/forms/*"
+      ],
+      "js": ["src/content/google-forms.ts"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.typeform.com/*"
+      ],
+      "js": ["src/content/typeform.ts"],
+      "run_at": "document_idle"
+    }
+  ],
+  "host_permissions": [
+    "https://docs.google.com/forms/*",
+    "https://*.typeform.com/*"
+  ]
+}
