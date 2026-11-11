@@ -117,10 +117,7 @@ export const SYNONYM_DICTIONARY: SynonymEntry[] = [
     alternates: [
       'city and state', 'city state', 'city and province', 'city & state',
       'city state province', 'city / state', 'location city state',
-      'city and country', 'city & country', 'city / country',
-      'where do you live', 'where are you based', 'where are you located',
-      'current location', 'location', 'place of residence', 'residence',
-      'your location', 'living in', 'currently based in', 'based in',
+      'city and country', 'city & country', 'city / country', 'city country',
     ],
   },
   {
@@ -128,7 +125,6 @@ export const SYNONYM_DICTIONARY: SynonymEntry[] = [
     alternates: [
       'location', 'current location', 'where do you live', 'where are you based',
       'where are you located', 'place of residence', 'residence', 'based in',
-      'city and country', 'city & country', 'city and state', 'city & state',
       'your location', 'living in', 'currently based in', 'home city',
     ],
   },
@@ -194,7 +190,7 @@ export const SYNONYM_DICTIONARY: SynonymEntry[] = [
     canonicalKey: 'company_name',
     alternates: [
       'company name', 'company', 'organization', 'employer',
-      'current employer', 'workplace', 'firm', 'institution',
+      'current employer', 'workplace', 'firm',
       'organization name', 'employer name', 'where do you work',
     ],
   },
@@ -424,6 +420,15 @@ export const SYNONYM_DICTIONARY: SynonymEntry[] = [
       'start date', 'joining date', 'available from',
       'earliest start date', 'when can you start',
       'notice period', 'earliest joining date',
+    ],
+  },
+  {
+    canonicalKey: 'work_authorization',
+    alternates: [
+      'work authorization', 'authorized to work', 'are you authorized to work',
+      'are you authorized to work in the us', 'are you legally authorized to work',
+      'are you legally authorized to work in the united states', 'work permit',
+      'visa status', 'eligible to work', 'legally authorized',
     ],
   },
 ];

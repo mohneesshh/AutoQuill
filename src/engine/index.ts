@@ -18,4 +18,15 @@ export {
   scoreCandidate,
   isSectionSkipped,
   isTypeCompatible,
+  expandSyntheticFields,
 } from './matcher';
+export { matchStructuralHints } from './structural';
+export {
+  extractNGrams,
+  cosineSimilarity,
+  matchIntentCluster,
+  matchQuestionToAnswerBank,
+} from './semantic';
+export { extractPageContext, renderTemplate } from './templating';
+export { findBestChoiceOption } from './choiceMapper';
+export { orchestrateMatching } from './matchOrchestrator';

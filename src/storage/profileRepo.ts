@@ -1,8 +1,8 @@
 // ============================================================
-// AutoQuill — Storage Layer: Profile Repository
+// AutoQuill — Storage Layer: Profile Repository (v2)
 // ============================================================
-import { Profile, ProfileField } from '../types';
-import { getDB, syncActiveProfileToStorage, hasChromeStorage } from './db';
+import { Profile, ProfileField, Fact, Experience, Education, StoredDocument, factToProfileField, profileFieldToFact } from '../types';
+import { getDB, syncActiveProfileToStorage, hasChromeStorage, normalizeProfile } from './db';
 import { PROFILE_PRESETS } from './presets';
 
 /** Get all saved profiles. If empty, seeds a default Student preset */
@@ -11,14 +11,14 @@ export async function getAllProfiles(): Promise<Profile[]> {
     const db = await getDB();
     const profiles = await db.getAll('profiles');
     if (profiles && profiles.length > 0) {
-      return profiles;
+      return profiles.map(normalizeProfile);
     }
   } catch (err) {
     console.warn('[AutoQuill] Error reading IndexedDB:', err);
   }
 
   // Fallback / Auto-seed with the College / Student preset
-  const defaultProfile = PROFILE_PRESETS[0].createProfile();
+  const defaultProfile = normalizeProfile(PROFILE_PRESETS[0].createProfile());
   try {
     const db = await getDB();
     await db.put('profiles', defaultProfile);
@@ -34,7 +34,7 @@ export async function getProfile(id: string): Promise<Profile | null> {
   try {
     const db = await getDB();
     const profile = await db.get('profiles', id);
-    return profile ?? null;
+    return profile ? normalizeProfile(profile) : null;
   } catch (err) {
     console.warn('[AutoQuill] Error getting profile:', err);
     return null;
@@ -44,6 +44,8 @@ export async function getProfile(id: string): Promise<Profile | null> {
 /** Save (insert or update) a profile */
 export async function saveProfile(profile: Profile): Promise<void> {
   profile.updatedAt = new Date().toISOString();
+  normalizeProfile(profile);
+
   try {
     const db = await getDB();
     await db.put('profiles', profile);
@@ -111,38 +113,161 @@ export async function getActiveProfile(): Promise<Profile | null> {
   return fallback;
 }
 
-/** Add a new field to a profile */
-export async function addFieldToProfile(profileId: string, field: ProfileField): Promise<Profile | null> {
+// ------------------------------------------------------------
+// Fact Management (v2)
+// ------------------------------------------------------------
+
+export async function addFactToProfile(profileId: string, fact: Fact): Promise<Profile | null> {
   const profile = await getProfile(profileId);
   if (!profile) return null;
-  profile.fields.push(field);
+  profile.facts.push(fact);
+  normalizeProfile(profile);
   await saveProfile(profile);
   return profile;
 }
 
-/** Update an existing field in a profile */
-export async function updateProfileField(
+export async function updateFactInProfile(
   profileId: string,
-  fieldId: string,
-  updates: Partial<ProfileField>
+  factId: string,
+  updates: Partial<Fact>
 ): Promise<Profile | null> {
   const profile = await getProfile(profileId);
   if (!profile) return null;
 
-  const index = profile.fields.findIndex((f) => f.id === fieldId);
-  if (index !== -1) {
-    profile.fields[index] = { ...profile.fields[index], ...updates };
+  const idx = profile.facts.findIndex((f) => f.id === factId);
+  if (idx !== -1) {
+    profile.facts[idx] = { ...profile.facts[idx], ...updates };
+    normalizeProfile(profile);
     await saveProfile(profile);
   }
   return profile;
 }
 
-/** Delete a field from a profile */
-export async function removeFieldFromProfile(profileId: string, fieldId: string): Promise<Profile | null> {
+export async function removeFactFromProfile(profileId: string, factId: string): Promise<Profile | null> {
   const profile = await getProfile(profileId);
   if (!profile) return null;
 
-  profile.fields = profile.fields.filter((f) => f.id !== fieldId);
+  profile.facts = profile.facts.filter((f) => f.id !== factId);
+  normalizeProfile(profile);
   await saveProfile(profile);
   return profile;
+}
+
+// ------------------------------------------------------------
+// Experience Management (v2)
+// ------------------------------------------------------------
+
+export async function addExperienceToProfile(profileId: string, exp: Experience): Promise<Profile | null> {
+  const profile = await getProfile(profileId);
+  if (!profile) return null;
+  profile.experiences.push(exp);
+  await saveProfile(profile);
+  return profile;
+}
+
+export async function updateExperienceInProfile(
+  profileId: string,
+  expId: string,
+  updates: Partial<Experience>
+): Promise<Profile | null> {
+  const profile = await getProfile(profileId);
+  if (!profile) return null;
+  const idx = profile.experiences.findIndex((e) => e.id === expId);
+  if (idx !== -1) {
+    profile.experiences[idx] = { ...profile.experiences[idx], ...updates };
+    await saveProfile(profile);
+  }
+  return profile;
+}
+
+export async function removeExperienceFromProfile(profileId: string, expId: string): Promise<Profile | null> {
+  const profile = await getProfile(profileId);
+  if (!profile) return null;
+  profile.experiences = profile.experiences.filter((e) => e.id !== expId);
+  await saveProfile(profile);
+  return profile;
+}
+
+// ------------------------------------------------------------
+// Education Management (v2)
+// ------------------------------------------------------------
+
+export async function addEducationToProfile(profileId: string, edu: Education): Promise<Profile | null> {
+  const profile = await getProfile(profileId);
+  if (!profile) return null;
+  profile.education.push(edu);
+  await saveProfile(profile);
+  return profile;
+}
+
+export async function updateEducationInProfile(
+  profileId: string,
+  eduId: string,
+  updates: Partial<Education>
+): Promise<Profile | null> {
+  const profile = await getProfile(profileId);
+  if (!profile) return null;
+  const idx = profile.education.findIndex((e) => e.id === eduId);
+  if (idx !== -1) {
+    profile.education[idx] = { ...profile.education[idx], ...updates };
+    await saveProfile(profile);
+  }
+  return profile;
+}
+
+export async function removeEducationFromProfile(profileId: string, eduId: string): Promise<Profile | null> {
+  const profile = await getProfile(profileId);
+  if (!profile) return null;
+  profile.education = profile.education.filter((e) => e.id !== eduId);
+  await saveProfile(profile);
+  return profile;
+}
+
+// ------------------------------------------------------------
+// Document Management (v2)
+// ------------------------------------------------------------
+
+export async function addDocumentToProfile(profileId: string, doc: StoredDocument): Promise<Profile | null> {
+  const profile = await getProfile(profileId);
+  if (!profile) return null;
+  profile.documents.push(doc);
+  await saveProfile(profile);
+  return profile;
+}
+
+export async function removeDocumentFromProfile(profileId: string, docId: string): Promise<Profile | null> {
+  const profile = await getProfile(profileId);
+  if (!profile) return null;
+  profile.documents = profile.documents.filter((d) => d.id !== docId);
+  await saveProfile(profile);
+  return profile;
+}
+
+// ------------------------------------------------------------
+// Backward-compatible v1 field methods
+// ------------------------------------------------------------
+
+export async function addFieldToProfile(profileId: string, field: ProfileField): Promise<Profile | null> {
+  const fact = profileFieldToFact(field);
+  return addFactToProfile(profileId, fact);
+}
+
+export async function updateProfileField(
+  profileId: string,
+  fieldId: string,
+  updates: Partial<ProfileField>
+): Promise<Profile | null> {
+  const factUpdates: Partial<Fact> = {};
+  if (updates.key !== undefined) factUpdates.key = updates.key;
+  if (updates.displayLabel !== undefined) factUpdates.label = updates.displayLabel;
+  if (updates.value !== undefined) factUpdates.value = updates.value;
+  if (updates.fieldType !== undefined) factUpdates.type = updates.fieldType;
+  if (updates.aliases !== undefined) factUpdates.aliases = updates.aliases;
+  if (updates.sensitive !== undefined) factUpdates.sensitive = updates.sensitive;
+
+  return updateFactInProfile(profileId, fieldId, factUpdates);
+}
+
+export async function removeFieldFromProfile(profileId: string, fieldId: string): Promise<Profile | null> {
+  return removeFactFromProfile(profileId, fieldId);
 }

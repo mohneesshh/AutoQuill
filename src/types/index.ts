@@ -1,5 +1,5 @@
 // ============================================================
-// AutoQuill — Core type definitions
+// AutoQuill — Core Type Definitions (v2)
 // ============================================================
 
 /** Supported field types that AutoQuill can match and fill */
@@ -13,91 +13,259 @@ export type FieldType =
   | 'long_text'
   | 'choice';
 
-/** A single field within a user profile */
-export interface ProfileField {
-  /** Unique identifier for this field within the profile */
+/** Canonical keys commonly used across standard forms */
+export type CanonicalKey =
+  | 'full_name'
+  | 'first_name'
+  | 'last_name'
+  | 'middle_name'
+  | 'nickname'
+  | 'email'
+  | 'phone_number'
+  | 'alternate_phone'
+  | 'address'
+  | 'address_line_2'
+  | 'city'
+  | 'state'
+  | 'city_and_state'
+  | 'location'
+  | 'zip_code'
+  | 'country'
+  | 'date_of_birth'
+  | 'gender'
+  | 'age'
+  | 'nationality'
+  | 'marital_status'
+  | 'occupation'
+  | 'company_name'
+  | 'department'
+  | 'work_experience'
+  | 'linkedin'
+  | 'github'
+  | 'website'
+  | 'twitter'
+  | 'school'
+  | 'education'
+  | 'major'
+  | 'graduation_year'
+  | 'gpa'
+  | 'about_me'
+  | 'why_role'
+  | 'why_company'
+  | 'notice_period'
+  | 'expected_salary'
+  | 'work_authorization'
+  | string;
+
+/** Atomic user fact (part of Profile v2) */
+export interface Fact {
   id: string;
-  /** Canonical key used for matching (e.g. "full_name", "email") */
-  key: string;
-  /** Human-readable label shown in the UI (e.g. "Full Name") */
-  displayLabel: string;
-  /** The stored value to fill into forms */
+  key: CanonicalKey;
+  label: string;
   value: string;
-  /** What kind of data this field holds */
-  fieldType: FieldType;
-  /** For choice fields: the list of valid option strings */
-  choiceOptions?: string[];
-  /**
-   * Custom aliases — alternate label strings that should also map to
-   * this field. Grows over time via the disambiguation write-back mechanism.
-   */
+  type: FieldType;
   aliases: string[];
+  sensitive?: boolean;
+  variants?: Record<string, string>;
 }
 
-/** A named collection of profile fields */
-export interface Profile {
-  /** Unique identifier */
+/** Repeating work experience */
+export interface Experience {
   id: string;
-  /** User-visible name (e.g. "Job Applications") */
+  company: string;
+  title: string;
+  location?: string;
+  start: string;
+  end?: string; // or 'present'
+  description?: string;
+  skills: string[];
+}
+
+/** Repeating education history */
+export interface Education {
+  id: string;
+  institution: string;
+  degree: string;
+  field: string;
+  start?: string;
+  end?: string;
+  grade?: string;
+}
+
+/** Stored resume / document */
+export interface StoredDocument {
+  id: string;
   name: string;
-  /** When this profile was created (ISO string) */
+  mimeType: string;
+  size: number;
+  uploadedAt: string;
+  dataUrl?: string; // base64 representation if stored
+}
+
+/** An entry in the open-ended Answer Bank */
+export interface AnswerEntry {
+  id: string;
+  title: string;
+  questionVariants: string[];
+  answer: string;
+  shortAnswer?: string;
+  tags: string[];
+  usageCount: number;
+  lastUsedAt?: string;
+}
+
+/** A single field within a user profile (v1 compatibility) */
+export interface ProfileField {
+  id: string;
+  key: string;
+  displayLabel: string;
+  value: string;
+  fieldType: FieldType;
+  choiceOptions?: string[];
+  aliases: string[];
+  sensitive?: boolean;
+}
+
+/** Full user profile (v2) */
+export interface Profile {
+  id: string;
+  name: string;
   createdAt: string;
-  /** When this profile was last modified (ISO string) */
   updatedAt: string;
-  /** The fields in this profile */
+  facts: Fact[];
+  experiences: Experience[];
+  education: Education[];
+  documents: StoredDocument[];
+  /** Backwards compatibility field for v1 callers */
   fields: ProfileField[];
 }
 
-/** A form field extracted from the live DOM */
-export interface DOMField {
-  /** Reference to the actual DOM element (not serialisable) */
-  domRef: HTMLElement;
-  /** The raw label text found on the page */
-  rawLabel: string;
-  /** Detected field type based on DOM inspection */
-  fieldType: FieldType;
-  /** Whether the field is marked as required */
-  isRequired: boolean;
-  /** For choice fields: the visible option strings */
-  options: string[];
-  /** The nearest preceding section heading, if any */
-  sectionHeading?: string;
-}
-
-/** Result of running the matching engine on a single DOM field */
-export interface MatchResult {
-  /** The DOM field that was analysed */
-  domField: DOMField;
-  /** The best-matching profile field, if any */
-  matchedProfileField?: ProfileField;
-  /** Confidence score 0–1 */
-  confidence: number;
-  /** Confidence tier for UI rendering */
-  tier: 'high' | 'low' | 'none' | 'ambiguous' | 'skipped';
-  /**
-   * If tier is 'ambiguous', these are the tied candidates
-   * the user must choose between.
-   */
-  ambiguousCandidates?: ProfileField[];
-}
-
-/** Persisted mapping of a form URL → field matches the user confirmed */
-export interface MatchHistoryEntry {
-  /** The form URL (origin + pathname) */
-  formUrl: string;
-  /**
-   * Map of normalised DOM label → profile field key
-   * that the user has previously confirmed on this form.
-   */
-  confirmedMappings: Record<string, string>;
-  /** When this cache entry was last updated */
+/** Form memory learned per site / form */
+export interface SiteMemory {
+  formFingerprint: string;
+  formUrl?: string;
+  mappings: Record<string /* field signature */, {
+    source: 'fact' | 'answer';
+    id: string;
+    key?: string;
+  }>;
   updatedAt: string;
 }
 
-/** Lightweight user preferences (stored in chrome.storage.local) */
+/** Serialisable descriptor of a form field on a webpage */
+export interface FieldDescriptor {
+  handle: string; // unique ID referencing the element in WeakRef/Map
+  label: string;
+  helpText?: string;
+  placeholder?: string;
+  section?: string;
+  type: FieldType;
+  options: string[];
+  required: boolean;
+  constraints?: {
+    maxLength?: number;
+    pattern?: string;
+    min?: string | number;
+    max?: string | number;
+  };
+  structural: {
+    autocomplete?: string;
+    name?: string;
+    id?: string;
+    inputType?: string;
+  };
+}
+
+/** A matching suggestion for a field descriptor */
+export interface Suggestion {
+  fieldHandle: string;
+  label: string;
+  suggestedValue: string;
+  source: 'fact' | 'answer' | 'composite' | 'site_memory';
+  matchedKey: string;
+  matchedId?: string;
+  confidence: number;
+  tier: 'high' | 'medium' | 'low' | 'ambiguous' | 'none' | 'skipped';
+  sensitive?: boolean;
+  explanation?: string;
+  ambiguousCandidates?: Array<{
+    id: string;
+    label: string;
+    value: string;
+  }>;
+}
+
+/** Form adapter interface for various form engines */
+export interface FormAdapter {
+  id: string;
+  name: string;
+  priority: number;
+  detect(doc: Document, url: URL): boolean;
+  scan(root?: ParentNode): FieldDescriptor[];
+  fill(field: FieldDescriptor, value: string): Promise<boolean>;
+  observe?(onChange: () => void): () => void;
+}
+
+/** Lightweight user preferences */
 export interface UserSettings {
-  /** ID of the currently active profile */
   activeProfileId: string | null;
-  /** Whether the content-script overlay is enabled */
+  inlineChipEnabled: boolean;
+  siteMode: 'all' | 'allowlist';
+  disabledHosts: string[];
+  shortcutHints: boolean;
   overlayEnabled: boolean;
+}
+
+/** Legacy DOMField structure for existing content scripts and tests */
+export interface DOMField {
+  domRef: HTMLElement;
+  rawLabel: string;
+  fieldType: FieldType;
+  isRequired: boolean;
+  options: string[];
+  sectionHeading?: string;
+}
+
+/** Legacy MatchResult for existing matchers */
+export interface MatchResult {
+  domField: DOMField;
+  matchedProfileField?: ProfileField;
+  confidence: number;
+  tier: 'high' | 'low' | 'none' | 'ambiguous' | 'skipped';
+  ambiguousCandidates?: ProfileField[];
+}
+
+/** Legacy MatchHistoryEntry */
+export interface MatchHistoryEntry {
+  formUrl: string;
+  confirmedMappings: Record<string, string>;
+  updatedAt: string;
+}
+
+// ------------------------------------------------------------
+// Utilities to map between Fact and ProfileField seamlessly
+// ------------------------------------------------------------
+
+export function factToProfileField(fact: Fact): ProfileField {
+  return {
+    id: fact.id,
+    key: fact.key,
+    displayLabel: fact.label,
+    value: fact.value,
+    fieldType: fact.type,
+    aliases: fact.aliases || [],
+    sensitive: fact.sensitive,
+  };
+}
+
+export function profileFieldToFact(field: ProfileField): Fact {
+  return {
+    id: field.id,
+    key: field.key,
+    label: field.displayLabel,
+    value: field.value,
+    type: field.fieldType,
+    aliases: field.aliases || [],
+    sensitive: field.sensitive,
+  };
 }

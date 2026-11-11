@@ -16,6 +16,7 @@ export default defineConfig({
       '@types': resolve(__dirname, 'src/types'),
       '@content': resolve(__dirname, 'src/content'),
       '@popup': resolve(__dirname, 'src/popup'),
+      '@options': resolve(__dirname, 'src/options'),
     },
   },
   build: {
