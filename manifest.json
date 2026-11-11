@@ -3,7 +3,12 @@
   "name": "AutoQuill",
   "version": "0.2.0",
   "description": "Offline form-autofill for Google Forms, Typeform, Tally & web forms using your saved profile data. No external AI, no network calls, no auto-submit.",
-  "permissions": ["storage", "activeTab", "commands"],
+  "permissions": [
+    "storage",
+    "activeTab",
+    "commands",
+    "scripting"
+  ],
   "action": {
     "default_popup": "src/popup/index.html",
     "default_icon": {
@@ -36,30 +41,17 @@
   "content_scripts": [
     {
       "matches": [
-        "https://docs.google.com/forms/*",
-        "https://*.typeform.com/*",
-        "https://*.tally.so/*",
-        "https://forms.office.com/*",
-        "https://forms.microsoft.com/*",
-        "https://*.greenhouse.io/*",
-        "https://jobs.lever.co/*",
-        "https://*.ashbyhq.com/*"
+        "http://*/*",
+        "https://*/*"
       ],
-      "js": ["src/content/index.ts"],
+      "js": [
+        "src/content/index.ts"
+      ],
       "run_at": "document_idle"
     }
   ],
   "host_permissions": [
-    "https://docs.google.com/forms/*",
-    "https://*.typeform.com/*",
-    "https://*.tally.so/*",
-    "https://forms.office.com/*",
-    "https://forms.microsoft.com/*",
-    "https://*.greenhouse.io/*",
-    "https://jobs.lever.co/*",
-    "https://*.ashbyhq.com/*"
-  ],
-  "optional_host_permissions": [
-    "<all_urls>"
+    "http://*/*",
+    "https://*/*"
   ]
 }

@@ -241,8 +241,10 @@ document.addEventListener('keydown', (e) => {
 
   const checkAndInit = () => {
     const isForm =
-      document.querySelector('form') !== null ||
-      document.querySelector('input') !== null ||
+      // Now injected on every site: require 2+ fillable fields so lone search boxes don't trigger the pill
+      document.querySelectorAll(
+        'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="password"]), textarea, select'
+      ).length >= 2 ||
       document.querySelector('div[role="listitem"]') !== null ||
       window.location.hostname.includes('docs.google.com') ||
       window.location.hostname.includes('typeform.com') ||
@@ -265,6 +267,16 @@ document.addEventListener('keydown', (e) => {
     adapter.observe(() => {
       checkAndInit();
     });
+  } else {
+    // SPAs (React etc.) render fields after document_idle — re-check until the pill appears
+    const observer = new MutationObserver(() => {
+      if (document.getElementById('autoquill-floating-launcher')) {
+        observer.disconnect();
+        return;
+      }
+      checkAndInit();
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
   }
 })();
 

@@ -13,6 +13,31 @@ import {
   toggleHostDisabled,
 } from '../storage/settingsRepo';
 
+/**
+ * Send SCAN_FORM to the tab. If no content script answers (tab opened before the
+ * extension was installed/reloaded), inject it on demand and retry once.
+ */
+async function scanTab(tabId: number): Promise<any> {
+  const send = () => chrome.tabs.sendMessage(tabId, { type: 'SCAN_FORM' }).catch(() => null);
+  const res = await send();
+  if (res) return res;
+
+  try {
+    const files = chrome.runtime.getManifest().content_scripts?.[0]?.js ?? [];
+    await chrome.scripting.executeScript({ target: { tabId }, files });
+  } catch (err) {
+    console.warn('[AutoQuill] Could not inject content script:', err);
+    return null;
+  }
+  // The loader imports the real script asynchronously; give it a moment to register its listener
+  for (let i = 0; i < 10; i++) {
+    await new Promise((r) => setTimeout(r, 150));
+    const retry = await send();
+    if (retry) return retry;
+  }
+  return null;
+}
+
 export const App: React.FC = () => {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeProfile, setActiveProfileState] = useState<Profile | null>(null);
@@ -50,29 +75,24 @@ export const App: React.FC = () => {
                 setIsSiteAllowed(allowed);
 
                 // Ask content script to scan form
-                chrome.tabs.sendMessage(
-                  currentTab.id,
-                  { type: 'SCAN_FORM' },
-                  (res) => {
-                    if (res && res.success) {
-                      setTabInfo({
-                        tabId: currentTab.id,
-                        url: currentTab.url,
-                        hostname: parsedUrl.hostname,
-                        isForm: res.fieldCount > 0,
-                        adapterName: res.adapterName,
-                        fieldCount: res.fieldCount,
-                      });
-                    } else {
-                      setTabInfo({
-                        tabId: currentTab.id,
-                        url: currentTab.url,
-                        hostname: parsedUrl.hostname,
-                        isForm: false,
-                      });
-                    }
-                  }
-                );
+                const res = await scanTab(currentTab.id);
+                if (res && res.success) {
+                  setTabInfo({
+                    tabId: currentTab.id,
+                    url: currentTab.url,
+                    hostname: parsedUrl.hostname,
+                    isForm: res.fieldCount > 0,
+                    adapterName: res.adapterName,
+                    fieldCount: res.fieldCount,
+                  });
+                } else {
+                  setTabInfo({
+                    tabId: currentTab.id,
+                    url: currentTab.url,
+                    hostname: parsedUrl.hostname,
+                    isForm: false,
+                  });
+                }
               } catch {
                 // Not a valid web URL (e.g. chrome://)
               }
