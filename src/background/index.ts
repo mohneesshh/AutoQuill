@@ -8,8 +8,9 @@ import { getAllAnswers, saveAnswer } from '../storage/answerRepo';
 import { getSiteMemory, saveSiteMemory } from '../storage/siteMemoryRepo';
 import { getSettings } from '../storage/settingsRepo';
 import { answerQuestions } from '../ai/answer';
-import { describeProvider } from '../ai/providers';
-import type { AnswerEntry } from '../types';
+import { complete, describeProvider } from '../ai/providers';
+import { extractResumeWithAI } from '../ai/resume';
+import type { AISettings, AnswerEntry } from '../types';
 
 chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason === 'install') {
@@ -64,6 +65,32 @@ const handlers: Record<string, Handler> = {
       return { ok: true, answers: result };
     } catch (err: any) {
       console.warn('[AutoQuill] AI request failed:', err);
+      return { ok: false, error: err?.message || String(err) };
+    }
+  },
+
+  /** Options page "Test" button: checks the given (possibly unsaved) AI settings with a tiny request. */
+  async AI_TEST(msg: { ai: AISettings }) {
+    try {
+      const provider = await describeProvider(msg.ai);
+      if (!provider) return { ok: false, error: 'No AI configured. Choose a provider and enter an API key.' };
+      const raw = await complete(msg.ai, {
+        system: 'Reply with JSON only.',
+        user: 'Return {"ok": true}.',
+        schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false },
+      });
+      if (!raw.includes('true')) return { ok: false, error: `Unexpected reply: ${raw.slice(0, 120)}` };
+      return { ok: true, provider };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  },
+
+  async AI_PARSE_RESUME(msg: { text: string }) {
+    try {
+      const settings = await getSettings();
+      return { ok: true, data: await extractResumeWithAI(settings.ai, msg.text) };
+    } catch (err: any) {
       return { ok: false, error: err?.message || String(err) };
     }
   },

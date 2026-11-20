@@ -6,13 +6,27 @@ import { openReviewPanel, closeReviewPanel, isReviewPanelOpen } from './ui/mount
 import { showInlineChip, hideInlineChip } from './ui/InlineChip';
 import { orchestrateMatching } from '../engine/matchOrchestrator';
 import { extractPageContext } from '../engine/templating';
-import { computeFormFingerprint, getSiteMemory } from '../storage/siteMemoryRepo';
-import { getActiveProfileFromStorage } from '../storage/db';
-import { getAllAnswers } from '../storage/answerRepo';
+import { computeFormFingerprint } from '../storage/siteMemoryRepo';
 import { getSettings, isHostAllowed } from '../storage/settingsRepo';
+import { AnswerEntry, Profile, SiteMemory } from '../types';
 import { resolveFieldLabel } from './dom/labelResolver';
 
 const TAG = '[AutoQuill·Content]';
+
+interface FillContext {
+  profile: Profile | null;
+  answers: AnswerEntry[];
+  siteMemory: SiteMemory | null;
+  aiProvider: string | null;
+}
+
+/**
+ * Answers and site memory live in the extension's IndexedDB, which a content script
+ * can't reach (its IndexedDB belongs to the web page), so ask the background worker.
+ */
+function getFillContext(fingerprint?: string): Promise<FillContext> {
+  return chrome.runtime.sendMessage({ type: 'GET_FILL_CONTEXT', fingerprint });
+}
 
 /**
  * Scan page and open the Review Panel with matched suggestions
@@ -27,23 +41,17 @@ async function launchReviewFlow(): Promise<{ success: boolean; fieldCount: numbe
     return { success: false, fieldCount: 0 };
   }
 
-  // Fetch active profile, answers, and site memory
-  const [profile, answerBank, settings] = await Promise.all([
-    getActiveProfileFromStorage(),
-    getAllAnswers(),
-    getSettings(),
-  ]);
+  const fingerprint = computeFormFingerprint(
+    window.location.href,
+    descriptors.map((d) => d.label)
+  );
+  const { profile, answers: answerBank, siteMemory, aiProvider } = await getFillContext(fingerprint);
 
   if (!profile) {
     console.warn(`${TAG} No active profile found to fill form.`);
     return { success: false, fieldCount: descriptors.length };
   }
 
-  const fingerprint = computeFormFingerprint(
-    window.location.href,
-    descriptors.map((d) => d.label)
-  );
-  const siteMemory = await getSiteMemory(fingerprint);
   const pageContext = extractPageContext(document);
 
   // Run matching cascade (Stages 0–3)
@@ -61,6 +69,8 @@ async function launchReviewFlow(): Promise<{ success: boolean; fieldCount: numbe
     descriptors,
     adapter,
     formFingerprint: fingerprint,
+    aiProvider,
+    pageContext,
   });
 
   return { success: true, fieldCount: descriptors.length };
@@ -150,7 +160,7 @@ function setupInlineChipListeners(): void {
       const settings = await getSettings();
       if (!settings.inlineChipEnabled) return;
 
-      const profile = await getActiveProfileFromStorage();
+      const { profile, answers } = await getFillContext();
       if (!profile) return;
 
       const labelInfo = resolveFieldLabel(target);
@@ -170,7 +180,6 @@ function setupInlineChipListeners(): void {
         },
       ];
 
-      const answers = await getAllAnswers();
       const suggestions = orchestrateMatching(descriptors, profile, answers);
 
       if (suggestions[0] && suggestions[0].suggestedValue.trim()) {

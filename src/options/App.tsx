@@ -9,6 +9,7 @@ import {
   Education,
   AnswerEntry,
   UserSettings,
+  AISettings,
 } from '../types';
 import {
   getAllProfiles,
@@ -36,6 +37,39 @@ import {
   parseResumeText,
   ExtractedResumeData,
 } from '../resume/resumeExtractor';
+import { builtinAvailability, downloadBuiltinModel } from '../ai/builtin';
+
+const KEY_PROVIDERS = [
+  { id: 'gemini', name: 'Google Gemini', keyUrl: 'https://aistudio.google.com/apikey', hint: 'Free tier available' },
+  { id: 'openai', name: 'OpenAI', keyUrl: 'https://platform.openai.com/api-keys', hint: 'Paid' },
+  { id: 'anthropic', name: 'Anthropic Claude', keyUrl: 'https://console.anthropic.com/settings/keys', hint: 'Paid' },
+] as const;
+
+/** Resume fields shown for review, and the profile fact each one fills */
+const RESUME_FIELDS: {
+  extractKey: Exclude<keyof ExtractedResumeData, 'rawText' | 'location'>;
+  factKey: string;
+  label: string;
+  type: Fact['type'];
+}[] = [
+  { extractKey: 'fullName', factKey: 'full_name', label: 'Full Name', type: 'text' },
+  { extractKey: 'email', factKey: 'email', label: 'Email Address', type: 'email' },
+  { extractKey: 'phone', factKey: 'phone_number', label: 'Phone Number', type: 'phone' },
+  { extractKey: 'cityAndState', factKey: 'city_and_state', label: 'City & State', type: 'text' },
+  { extractKey: 'school', factKey: 'school', label: 'Institute Name', type: 'text' },
+  { extractKey: 'major', factKey: 'major', label: 'Course & Specialization', type: 'text' },
+  { extractKey: 'graduationYear', factKey: 'graduation_year', label: 'Year of Graduation', type: 'text' },
+  { extractKey: 'linkedin', factKey: 'linkedin', label: 'LinkedIn Profile', type: 'url' },
+  { extractKey: 'github', factKey: 'github', label: 'GitHub Profile', type: 'url' },
+  { extractKey: 'website', factKey: 'website', label: 'Personal Website', type: 'url' },
+  { extractKey: 'skills', factKey: 'skills', label: 'Skills', type: 'text' },
+];
+
+/** True when some AI provider could be used (the background reports a precise error otherwise) */
+function aiConfigured(ai: AISettings | undefined): boolean {
+  if (!ai || ai.provider === 'off') return false;
+  return ai.provider === 'auto' || ai.provider === 'builtin' || !!ai.apiKey.trim();
+}
 
 export const App: React.FC = () => {
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -59,11 +93,22 @@ export const App: React.FC = () => {
   const [newAnswerVariants, setNewAnswerVariants] = useState('');
   const [newAnswerText, setNewAnswerText] = useState('');
   const [newAnswerShort, setNewAnswerShort] = useState('');
+  // Id of the answer being edited in place (the add form doubles as the edit form)
+  const [editingAnswerId, setEditingAnswerId] = useState<string | null>(null);
 
   // Resume upload state
   const [isParsingResume, setIsParsingResume] = useState(false);
   const [extractedResume, setExtractedResume] = useState<ExtractedResumeData | null>(null);
+  const [isRefiningResume, setIsRefiningResume] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // AI settings draft (saved explicitly so the user can test first)
+  const [aiDraft, setAiDraft] = useState<AISettings | null>(null);
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [aiTestStatus, setAiTestStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [isTestingAI, setIsTestingAI] = useState(false);
+  const [builtinStatus, setBuiltinStatus] = useState<string>('checking');
+  const [builtinProgress, setBuiltinProgress] = useState<number | null>(null);
 
   // Host toggle input
   const [newHostToDisable, setNewHostToDisable] = useState('');
@@ -88,6 +133,7 @@ export const App: React.FC = () => {
         setActiveProfileState(currentActive || loadedProfiles[0] || null);
         setAnswers(loadedAnswers);
         setSettingsState(currentSettings);
+        setAiDraft(currentSettings.ai);
       } catch (err) {
         console.error('Error initializing dashboard:', err);
       } finally {
@@ -95,6 +141,7 @@ export const App: React.FC = () => {
       }
     }
     loadAll();
+    builtinAvailability().then(setBuiltinStatus);
   }, []);
 
   const handleSelectProfile = async (id: string) => {
@@ -183,24 +230,40 @@ export const App: React.FC = () => {
       .map((v) => v.trim())
       .filter(Boolean);
 
+    const existing = editingAnswerId ? answers.find((a) => a.id === editingAnswerId) : undefined;
     const newAns: AnswerEntry = {
-      id: `ans_${Date.now()}`,
+      ...existing, // keeps tags, usageCount, etc. when editing
+      id: existing?.id ?? `ans_${Date.now()}`,
       title: newAnswerTitle.trim(),
       questionVariants: variants.length > 0 ? variants : [newAnswerTitle.trim().toLowerCase()],
       answer: newAnswerText.trim(),
       shortAnswer: newAnswerShort.trim() || undefined,
-      tags: ['custom'],
-      usageCount: 0,
+      tags: existing?.tags ?? ['custom'],
+      usageCount: existing?.usageCount ?? 0,
     };
 
     await saveAnswer(newAns);
     setAnswers(await getAllAnswers());
+    closeAnswerForm();
+    showToast(existing ? 'Answer updated!' : 'Answer saved to bank!');
+  };
+
+  const openAnswerForm = (ans?: AnswerEntry) => {
+    setEditingAnswerId(ans?.id ?? null);
+    setShowAddAnswer(!ans);
+    setNewAnswerTitle(ans?.title ?? '');
+    setNewAnswerVariants(ans?.questionVariants.join(', ') ?? '');
+    setNewAnswerText(ans?.answer ?? '');
+    setNewAnswerShort(ans?.shortAnswer ?? '');
+  };
+
+  const closeAnswerForm = () => {
+    setEditingAnswerId(null);
     setShowAddAnswer(false);
     setNewAnswerTitle('');
     setNewAnswerVariants('');
     setNewAnswerText('');
     setNewAnswerShort('');
-    showToast(`Answer saved to bank!`);
   };
 
   const handleDeleteAnswer = async (id: string) => {
@@ -212,6 +275,7 @@ export const App: React.FC = () => {
   // Resume Upload Handler
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting the same file
     if (!file) return;
 
     setIsParsingResume(true);
@@ -220,43 +284,108 @@ export const App: React.FC = () => {
       const text = await extractTextFromPDF(buffer);
       const parsed = parseResumeText(text);
       setExtractedResume(parsed);
-      showToast('Resume parsed successfully!');
+      const found = RESUME_FIELDS.filter((f) => parsed[f.extractKey]).length;
+      showToast(`Resume read: found ${found} of ${RESUME_FIELDS.length} fields. Review them below.`);
     } catch (err) {
       console.error('Failed to parse resume:', err);
-      showToast('Could not extract text from this resume.', 'error');
+      showToast(err instanceof Error ? err.message : 'Could not read this PDF.', 'error');
     } finally {
       setIsParsingResume(false);
+    }
+  };
+
+  const handleRefineResumeWithAI = async () => {
+    if (!extractedResume) return;
+    setIsRefiningResume(true);
+    try {
+      const res = await chrome.runtime.sendMessage({ type: 'AI_PARSE_RESUME', text: extractedResume.rawText });
+      if (!res?.ok) throw new Error(res?.error || 'AI request failed.');
+      // AI values win; keep heuristic values for anything the AI left empty
+      setExtractedResume((prev) => (prev ? { ...prev, ...res.data } : prev));
+      showToast('Resume fields refined with AI. Review them below.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setIsRefiningResume(false);
     }
   };
 
   const handleApplyResumeToProfile = async () => {
     if (!extractedResume || !activeProfile) return;
 
-    const mapping: Record<string, string | undefined> = {
-      full_name: extractedResume.fullName,
-      email: extractedResume.email,
-      phone_number: extractedResume.phone,
-      school: extractedResume.school,
-      major: extractedResume.major,
-      graduation_year: extractedResume.graduationYear,
-      city_and_state: extractedResume.cityAndState,
-      linkedin: extractedResume.linkedin,
-      github: extractedResume.github,
-      website: extractedResume.website,
-    };
-
-    const updatedFacts = activeProfile.facts.map((f) => {
-      const extractedVal = mapping[f.key];
-      if (extractedVal && !f.value.trim()) {
-        return { ...f, value: extractedVal };
+    // The user reviewed (and possibly edited) these values, so they overwrite existing ones
+    const facts = [...activeProfile.facts];
+    let applied = 0;
+    for (const field of RESUME_FIELDS) {
+      const value = extractedResume[field.extractKey]?.trim();
+      if (!value) continue;
+      const idx = facts.findIndex((f) => f.key === field.factKey);
+      if (idx >= 0) {
+        facts[idx] = { ...facts[idx], value };
+      } else {
+        facts.push({
+          id: `fact_${Date.now()}_${field.factKey}`,
+          key: field.factKey,
+          label: field.label,
+          value,
+          type: field.type,
+          aliases: [field.label.toLowerCase()],
+        });
       }
-      return f;
-    });
+      applied++;
+    }
 
-    const updated = { ...activeProfile, facts: updatedFacts };
+    const updated: Profile = { ...activeProfile, facts, resumeText: extractedResume.rawText };
     setActiveProfileState(updated);
     await saveProfile(updated);
-    showToast('Extracted info applied to profile fields!');
+    showToast(`Applied ${applied} fields and saved the resume text for AI answers.`);
+  };
+
+  const handleResumeTextChange = async (text: string) => {
+    if (!activeProfile) return;
+    const updated = { ...activeProfile, resumeText: text };
+    setActiveProfileState(updated);
+    await saveProfile(updated);
+  };
+
+  // AI settings handlers
+  const updateAiDraft = (patch: Partial<AISettings>) => {
+    setAiDraft((prev) => (prev ? { ...prev, ...patch } : prev));
+    setAiTestStatus(null);
+  };
+
+  const handleSaveAI = async () => {
+    if (!aiDraft) return;
+    const updated = await updateSettings({ ai: { ...aiDraft, apiKey: aiDraft.apiKey.trim(), model: aiDraft.model.trim() } });
+    setSettingsState(updated);
+    setAiDraft(updated.ai);
+    showToast('AI settings saved.');
+  };
+
+  const handleTestAI = async () => {
+    if (!aiDraft) return;
+    setIsTestingAI(true);
+    setAiTestStatus(null);
+    try {
+      const res = await chrome.runtime.sendMessage({ type: 'AI_TEST', ai: { ...aiDraft, apiKey: aiDraft.apiKey.trim() } });
+      setAiTestStatus(res?.ok ? { ok: true, text: `Working: ${res.provider}` } : { ok: false, text: res?.error || 'Test failed.' });
+    } catch (err) {
+      setAiTestStatus({ ok: false, text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setIsTestingAI(false);
+    }
+  };
+
+  const handleDownloadBuiltin = async () => {
+    setBuiltinProgress(0);
+    try {
+      await downloadBuiltinModel((f) => setBuiltinProgress(f));
+      setBuiltinStatus(await builtinAvailability());
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setBuiltinProgress(null);
+    }
   };
 
   // Backup handlers
@@ -284,7 +413,9 @@ export const App: React.FC = () => {
         setProfiles(await getAllProfiles());
         setActiveProfileState(await getActiveProfile());
         setAnswers(await getAllAnswers());
-        setSettingsState(await getSettings());
+        const imported = await getSettings();
+        setSettingsState(imported);
+        setAiDraft(imported.ai);
         showToast(`Imported ${res.profilesCount} profiles and ${res.answersCount} answers!`);
       } else {
         showToast(res.error || 'Import failed.', 'error');
@@ -292,6 +423,80 @@ export const App: React.FC = () => {
     };
     reader.readAsText(file);
   };
+
+  const renderAnswerForm = () => (
+    <form
+      onSubmit={handleAddAnswerSubmit}
+      className="p-4 rounded-xl border border-indigo-500/30 bg-slate-900/80 space-y-3"
+    >
+      <h3 className="text-xs font-bold text-indigo-300 uppercase tracking-wider">
+        {editingAnswerId ? 'Edit Answer' : 'Add New Answer Entry'}
+      </h3>
+      <div className="space-y-2">
+        <div>
+          <label className="text-[11px] text-slate-400">Question Title / Concept</label>
+          <input
+            type="text"
+            placeholder='e.g. Why do you want to join this company?'
+            value={newAnswerTitle}
+            onChange={(e) => setNewAnswerTitle(e.target.value)}
+            required
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+        <div>
+          <label className="text-[11px] text-slate-400">
+            Alternate Question Variants (comma separated)
+          </label>
+          <input
+            type="text"
+            placeholder="e.g. why join, why are you interested, what excites you about this role"
+            value={newAnswerVariants}
+            onChange={(e) => setNewAnswerVariants(e.target.value)}
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+        <div>
+          <label className="text-[11px] text-slate-400">
+            Answer Text (use {'{company}'} and {'{role}'} for dynamic replacement)
+          </label>
+          <textarea
+            rows={4}
+            placeholder="I am passionate about {company}'s vision. In the {role} position, I look forward to..."
+            value={newAnswerText}
+            onChange={(e) => setNewAnswerText(e.target.value)}
+            required
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+        <div>
+          <label className="text-[11px] text-slate-400">Short Answer (Optional for short inputs)</label>
+          <input
+            type="text"
+            placeholder="Condensed 1-line answer"
+            value={newAnswerShort}
+            onChange={(e) => setNewAnswerShort(e.target.value)}
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 pt-2">
+        <button
+          type="button"
+          onClick={closeAnswerForm}
+          className="text-xs px-3 py-1.5 text-slate-400 hover:text-white"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          className="text-xs px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium"
+        >
+          {editingAnswerId ? 'Save Changes' : 'Save Answer'}
+        </button>
+      </div>
+    </form>
+  );
 
   if (isLoading) {
     return (
@@ -325,7 +530,7 @@ export const App: React.FC = () => {
                   Dashboard
                 </span>
               </div>
-              <p className="text-xs text-slate-400">Offline, secure autofill for any form</p>
+              <p className="text-xs text-slate-400">Private autofill for any form</p>
             </div>
           </div>
 
@@ -584,107 +789,53 @@ export const App: React.FC = () => {
                   </p>
                 </div>
                 <button
-                  onClick={() => setShowAddAnswer(true)}
+                  onClick={() => openAnswerForm()}
                   className="text-xs px-3 py-1.5 rounded-lg bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600/30 font-medium transition"
                 >
                   + Add Answer
                 </button>
               </div>
 
-              {/* Add Answer Modal */}
-              {showAddAnswer && (
-                <form
-                  onSubmit={handleAddAnswerSubmit}
-                  className="p-4 rounded-xl border border-indigo-500/30 bg-slate-900/80 space-y-3"
-                >
-                  <h3 className="text-xs font-bold text-indigo-300 uppercase tracking-wider">
-                    Add New Answer Entry
-                  </h3>
-                  <div className="space-y-2">
-                    <div>
-                      <label className="text-[11px] text-slate-400">Question Title / Concept</label>
-                      <input
-                        type="text"
-                        placeholder='e.g. Why do you want to join this company?'
-                        value={newAnswerTitle}
-                        onChange={(e) => setNewAnswerTitle(e.target.value)}
-                        required
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] text-slate-400">
-                        Alternate Question Variants (comma separated)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. why join, why are you interested, what excites you about this role"
-                        value={newAnswerVariants}
-                        onChange={(e) => setNewAnswerVariants(e.target.value)}
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] text-slate-400">
-                        Answer Text (use {'{company}'} and {'{role}'} for dynamic replacement)
-                      </label>
-                      <textarea
-                        rows={4}
-                        placeholder="I am passionate about {company}'s vision. In the {role} position, I look forward to..."
-                        value={newAnswerText}
-                        onChange={(e) => setNewAnswerText(e.target.value)}
-                        required
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] text-slate-400">Short Answer (Optional for short inputs)</label>
-                      <input
-                        type="text"
-                        placeholder="Condensed 1-line answer"
-                        value={newAnswerShort}
-                        onChange={(e) => setNewAnswerShort(e.target.value)}
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-                  </div>
-                  <div className="flex justify-end gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowAddAnswer(false)}
-                      className="text-xs px-3 py-1.5 text-slate-400 hover:text-white"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="text-xs px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium"
-                    >
-                      Save Answer
-                    </button>
-                  </div>
-                </form>
-              )}
+              {/* Add Answer form */}
+              {showAddAnswer && renderAnswerForm()}
 
               {/* Answers List */}
               <div className="space-y-4">
-                {answers.map((ans) => (
+                {answers.map((ans) =>
+                  editingAnswerId === ans.id ? (
+                    <div key={ans.id}>{renderAnswerForm()}</div>
+                  ) : (
                   <div
                     key={ans.id}
                     className="p-4 rounded-xl border border-slate-800 bg-slate-900/40 hover:border-slate-700 transition space-y-2.5"
                   >
                     <div className="flex items-center justify-between">
                       <h3 className="text-sm font-semibold text-white">{ans.title}</h3>
-                      <button
-                        onClick={() => handleDeleteAnswer(ans.id)}
-                        className="text-slate-500 hover:text-rose-400 text-xs px-1"
-                        title="Delete"
-                      >
-                        ✕
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => openAnswerForm(ans)}
+                          className="text-xs px-2 py-0.5 rounded-md text-indigo-300 hover:bg-indigo-600/20 border border-indigo-500/30"
+                          title="Edit"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (confirm(`Delete the answer "${ans.title}"?`)) handleDeleteAnswer(ans.id);
+                          }}
+                          className="text-slate-500 hover:text-rose-400 text-xs px-1"
+                          title="Delete"
+                        >
+                          ✕
+                        </button>
+                      </div>
                     </div>
 
-                    <p className="text-xs text-slate-300 leading-relaxed bg-slate-950/40 p-3 rounded-lg border border-slate-800/80">
+                    <p
+                      onClick={() => openAnswerForm(ans)}
+                      title="Click to edit"
+                      className="text-xs text-slate-300 leading-relaxed bg-slate-950/40 p-3 rounded-lg border border-slate-800/80 whitespace-pre-wrap cursor-text hover:border-indigo-500/40"
+                    >
                       {ans.answer}
                     </p>
 
@@ -709,7 +860,8 @@ export const App: React.FC = () => {
                       </div>
                     )}
                   </div>
-                ))}
+                  )
+                )}
               </div>
             </div>
           )}
@@ -720,7 +872,7 @@ export const App: React.FC = () => {
               <div className="border-b border-slate-800 pb-4">
                 <h2 className="text-lg font-bold text-white">Resume Import & Parsing</h2>
                 <p className="text-xs text-slate-400">
-                  Upload your CV or Resume (PDF). 100% offline, deterministic heuristic parsing without sending data to any external server.
+                  Upload your CV or Resume (PDF). Parsing runs offline on your device; nothing is sent anywhere unless you click "Refine with AI".
                 </p>
               </div>
 
@@ -752,61 +904,77 @@ export const App: React.FC = () => {
                 </p>
               </div>
 
-              {/* Extracted Preview */}
+              {/* Extracted Preview (editable) */}
               {extractedResume && (
                 <div className="p-5 rounded-xl border border-indigo-500/30 bg-slate-900/60 space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                    <h3 className="text-sm font-bold text-indigo-300">Extracted Resume Data</h3>
-                    <button
-                      onClick={handleApplyResumeToProfile}
-                      className="text-xs px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition shadow-sm"
-                    >
-                      Apply Extracted Info to Current Profile
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-indigo-300">Extracted Resume Data</h3>
+                      <p className="text-[11px] text-slate-400">
+                        Check and correct the values, then apply them to "{activeProfile?.name}".
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {aiConfigured(settings?.ai) && (
+                        <button
+                          onClick={handleRefineResumeWithAI}
+                          disabled={isRefiningResume}
+                          title="Sends the resume text to your configured AI provider"
+                          className="text-xs px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-pink-600 to-purple-600 hover:opacity-90 text-white font-semibold transition disabled:opacity-60"
+                        >
+                          {isRefiningResume ? 'Refining...' : '✨ Refine with AI'}
+                        </button>
+                      )}
+                      <button
+                        onClick={handleApplyResumeToProfile}
+                        className="text-xs px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition shadow-sm"
+                      >
+                        Apply to Current Profile
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                    <div>
-                      <span className="text-slate-400 font-medium">Name:</span>{' '}
-                      <span className="text-white font-semibold">{extractedResume.fullName || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 font-medium">Email:</span>{' '}
-                      <span className="text-white font-semibold">{extractedResume.email || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 font-medium">Phone:</span>{' '}
-                      <span className="text-white font-semibold">{extractedResume.phone || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 font-medium">Location:</span>{' '}
-                      <span className="text-white font-semibold">{extractedResume.cityAndState || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 font-medium">School / Institute:</span>{' '}
-                      <span className="text-white font-semibold">{extractedResume.school || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 font-medium">Degree & Major:</span>{' '}
-                      <span className="text-white font-semibold">{extractedResume.major || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 font-medium">Graduation Year:</span>{' '}
-                      <span className="text-white font-semibold">{extractedResume.graduationYear || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 font-medium">LinkedIn:</span>{' '}
-                      <span className="text-white font-semibold">{extractedResume.linkedin || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 font-medium">GitHub:</span>{' '}
-                      <span className="text-white font-semibold">{extractedResume.github || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 font-medium">Skills:</span>{' '}
-                      <span className="text-white font-semibold">{extractedResume.skills || '—'}</span>
-                    </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {RESUME_FIELDS.map((field) => (
+                      <div key={field.extractKey} className={field.extractKey === 'skills' ? 'md:col-span-2' : ''}>
+                        <label className="text-[11px] text-slate-400">{field.label}</label>
+                        <input
+                          type="text"
+                          value={extractedResume[field.extractKey] ?? ''}
+                          placeholder="Not found, type it in"
+                          onChange={(e) =>
+                            setExtractedResume((prev) => (prev ? { ...prev, [field.extractKey]: e.target.value } : prev))
+                          }
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    ))}
                   </div>
+
+                  <details className="text-xs text-slate-400">
+                    <summary className="cursor-pointer hover:text-slate-200">Show text read from the PDF</summary>
+                    <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap bg-slate-950/60 p-3 rounded-lg border border-slate-800 text-[11px] text-slate-300">
+                      {extractedResume.rawText}
+                    </pre>
+                  </details>
+                </div>
+              )}
+
+              {/* Resume text used as AI context */}
+              {activeProfile && (
+                <div className="p-5 rounded-xl border border-slate-800 bg-slate-900/40 space-y-2">
+                  <h3 className="text-xs font-bold text-indigo-300 uppercase tracking-wider">Background for AI answers</h3>
+                  <p className="text-[11px] text-slate-400">
+                    AI answers use this text plus your facts and Answer Bank. Applying a resume fills it in. Add projects,
+                    achievements or goals here for better answers. Stored only on this device.
+                  </p>
+                  <textarea
+                    rows={8}
+                    value={activeProfile.resumeText ?? ''}
+                    placeholder="Paste your resume text, projects, achievements, career goals..."
+                    onChange={(e) => handleResumeTextChange(e.target.value)}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
                 </div>
               )}
             </div>
@@ -891,6 +1059,147 @@ export const App: React.FC = () => {
                   </div>
                 </div>
               </div>
+
+              {/* AI Answers */}
+              {aiDraft && (
+                <div className="p-5 rounded-xl border border-purple-500/30 bg-slate-900/40 space-y-4">
+                  <div>
+                    <h3 className="text-xs font-bold text-purple-300 uppercase tracking-wider">✨ AI Answers</h3>
+                    <p className="text-xs text-slate-400 mt-1">
+                      Lets AutoQuill draft answers to open questions ("Why do you want to join?", "Describe a project...")
+                      from your profile, resume text and Answer Bank. You always review answers before they are filled.
+                      When used, the question, page text and your profile are sent to the provider you choose.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[11px] text-slate-400">Provider</label>
+                      <select
+                        value={aiDraft.provider}
+                        onChange={(e) => {
+                          const provider = e.target.value as AISettings['provider'];
+                          const isCloud = provider === 'gemini' || provider === 'openai' || provider === 'anthropic';
+                          updateAiDraft(isCloud ? { provider, keyProvider: provider } : { provider });
+                        }}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      >
+                        <option value="gemini">Google Gemini (API key)</option>
+                        <option value="openai">OpenAI (API key)</option>
+                        <option value="anthropic">Anthropic Claude (API key)</option>
+                        <option value="auto">Auto: Chrome on-device AI, else API key</option>
+                        <option value="builtin">Chrome on-device AI only (free, private)</option>
+                        <option value="off">Off</option>
+                      </select>
+                    </div>
+
+                    {aiDraft.provider === 'auto' && (
+                      <div>
+                        <label className="text-[11px] text-slate-400">API key provider (fallback)</label>
+                        <select
+                          value={aiDraft.keyProvider}
+                          onChange={(e) => updateAiDraft({ keyProvider: e.target.value as AISettings['keyProvider'] })}
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        >
+                          {KEY_PROVIDERS.map((p) => (
+                            <option key={p.id} value={p.id}>{p.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  {aiDraft.provider !== 'off' && aiDraft.provider !== 'builtin' && (() => {
+                    const kp = KEY_PROVIDERS.find((p) => p.id === aiDraft.keyProvider) ?? KEY_PROVIDERS[0];
+                    return (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div className="md:col-span-2">
+                          <label className="text-[11px] text-slate-400 flex justify-between">
+                            <span>{kp.name} API key</span>
+                            <a href={kp.keyUrl} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline">
+                              Get a key ({kp.hint}) ↗
+                            </a>
+                          </label>
+                          <div className="flex gap-2">
+                            <input
+                              type={showApiKey ? 'text' : 'password'}
+                              value={aiDraft.apiKey}
+                              placeholder="Paste your API key"
+                              autoComplete="off"
+                              spellCheck={false}
+                              onChange={(e) => updateAiDraft({ apiKey: e.target.value })}
+                              className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                            <button
+                              onClick={() => setShowApiKey((v) => !v)}
+                              className="text-xs px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700"
+                            >
+                              {showApiKey ? 'Hide' : 'Show'}
+                            </button>
+                          </div>
+                          <p className="text-[10px] text-slate-500 mt-1">
+                            Stored only in this browser's extension storage. Never shared with websites.
+                          </p>
+                        </div>
+                        <div>
+                          <label className="text-[11px] text-slate-400">Model (optional)</label>
+                          <input
+                            type="text"
+                            value={aiDraft.model}
+                            placeholder="Leave empty for the default"
+                            onChange={(e) => updateAiDraft({ model: e.target.value })}
+                            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {(aiDraft.provider === 'auto' || aiDraft.provider === 'builtin') && (
+                    <div className="text-xs text-slate-400 flex items-center gap-3 flex-wrap">
+                      <span>
+                        Chrome on-device AI:{' '}
+                        <b className={builtinStatus === 'available' ? 'text-emerald-400' : 'text-slate-300'}>
+                          {builtinStatus === 'available' ? 'ready' : builtinStatus === 'unavailable' ? 'not supported in this Chrome' : builtinStatus}
+                        </b>
+                      </span>
+                      {(builtinStatus === 'downloadable' || builtinStatus === 'downloading') && (
+                        <button
+                          onClick={handleDownloadBuiltin}
+                          disabled={builtinProgress !== null}
+                          className="text-xs px-3 py-1 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-700 disabled:opacity-60"
+                        >
+                          {builtinProgress !== null ? `Downloading ${Math.round(builtinProgress * 100)}%` : 'Download model'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-3 flex-wrap pt-1">
+                    <button
+                      onClick={handleSaveAI}
+                      className="text-xs px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium"
+                    >
+                      Save AI Settings
+                    </button>
+                    {aiDraft.provider !== 'off' && (
+                      <button
+                        onClick={handleTestAI}
+                        disabled={isTestingAI}
+                        className="text-xs px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 disabled:opacity-60"
+                      >
+                        {isTestingAI ? 'Testing...' : 'Test Connection'}
+                      </button>
+                    )}
+                    {aiTestStatus && (
+                      <span className={`text-xs ${aiTestStatus.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {aiTestStatus.ok ? '✓ ' : '✗ '}
+                        {aiTestStatus.text}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Disabled Sites */}
               <div className="p-5 rounded-xl border border-slate-800 bg-slate-900/40 space-y-3">

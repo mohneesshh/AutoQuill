@@ -3,13 +3,18 @@
 // ============================================================
 import React, { useState } from 'react';
 import { Suggestion, FieldDescriptor, FormAdapter } from '../../types';
-import { saveSiteMemory } from '../../storage/siteMemoryRepo';
+import { PageContext } from '../../engine/templating';
+import type { AIAnswer, AIQuestion } from '../../ai/answer';
+
+const MAX_PAGE_TEXT = 4000;
 
 export interface ReviewPanelProps {
   suggestions: Suggestion[];
   descriptors: FieldDescriptor[];
   adapter: FormAdapter;
   formFingerprint: string;
+  aiProvider: string | null;
+  pageContext: PageContext;
   onClose: () => void;
   onFillComplete?: (filledCount: number) => void;
 }
@@ -19,6 +24,8 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
   descriptors,
   adapter,
   formFingerprint,
+  aiProvider,
+  pageContext,
   onClose,
   onFillComplete,
 }) => {
@@ -52,6 +59,11 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
   });
 
   const [isFilling, setIsFilling] = useState(false);
+  // Fields whose current value was written by AI
+  const [aiFilled, setAiFilled] = useState<Record<string, boolean>>({});
+  // 'all' while the bulk request runs, or the handle of a single field being answered
+  const [aiBusy, setAiBusy] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
   const [fillReport, setFillReport] = useState<{ filled: number; total: number } | null>(null);
 
   const selectedCount = Object.values(selectedMap).filter(Boolean).length;
@@ -63,7 +75,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
   const handleSelectAll = (select: boolean) => {
     const next: Record<string, boolean> = {};
     for (const s of initialSuggestions) {
-      if (s.suggestedValue.trim() !== '') {
+      if ((valuesMap[s.fieldHandle] ?? '').trim() !== '') {
         next[s.fieldHandle] = select;
       } else {
         next[s.fieldHandle] = false;
@@ -74,11 +86,62 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
 
   const handleValueChange = (handle: string, val: string) => {
     setValuesMap((prev) => ({ ...prev, [handle]: val }));
+    setAiFilled((prev) => ({ ...prev, [handle]: false }));
     // If user typed a value into an unselected field, auto-check it
     if (val.trim() !== '' && !selectedMap[handle]) {
       setSelectedMap((prev) => ({ ...prev, [handle]: true }));
     }
   };
+
+  /** Ask the background worker's AI to answer the given fields. */
+  const askAI = async (handles: string[], busyKey: string) => {
+    const questions: AIQuestion[] = descriptors
+      .filter((d) => handles.includes(d.handle))
+      .map((d) => ({
+        id: d.handle,
+        label: d.label,
+        helpText: d.helpText,
+        type: d.type,
+        options: d.options.length ? d.options : undefined,
+        maxLength: d.constraints?.maxLength,
+      }));
+    if (questions.length === 0) return;
+
+    setAiBusy(busyKey);
+    setAiError(null);
+    try {
+      const res: { ok: boolean; answers?: AIAnswer[]; error?: string } = await chrome.runtime.sendMessage({
+        type: 'AI_ANSWER',
+        questions,
+        page: {
+          url: window.location.href,
+          title: document.title,
+          company: pageContext.company,
+          role: pageContext.role,
+          text: (document.body?.innerText ?? '').slice(0, MAX_PAGE_TEXT),
+        },
+      });
+      if (!res?.ok) throw new Error(res?.error || 'AI request failed.');
+
+      const answered = (res.answers ?? []).filter((a) => a.answer.trim());
+      const values = Object.fromEntries(answered.map((a) => [a.id, a.answer]));
+      const flags = Object.fromEntries(answered.map((a) => [a.id, true]));
+      setValuesMap((prev) => ({ ...prev, ...values }));
+      setSelectedMap((prev) => ({ ...prev, ...flags }));
+      setAiFilled((prev) => ({ ...prev, ...flags }));
+      if (answered.length === 0) {
+        setAiError('AI could not answer these from your profile. Add more detail to your profile or resume text.');
+      }
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const emptyHandles = initialSuggestions
+    .filter((s) => !(valuesMap[s.fieldHandle] ?? '').trim())
+    .map((s) => s.fieldHandle);
 
   const handleFillSelected = async () => {
     setIsFilling(true);
@@ -98,6 +161,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
         const success = await adapter.fill(desc, valueToFill);
         if (success) {
           filledCount++;
+          if (aiFilled[s.fieldHandle] || s.source === 'ai') continue; // nothing reusable to remember
           // Save in site memory for learning loop
           confirmedMemory[desc.label.toLowerCase()] = {
             source: s.source === 'answer' ? 'answer' : 'fact',
@@ -112,7 +176,13 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
 
     // Persist learned choices in Site Memory
     if (Object.keys(confirmedMemory).length > 0) {
-      await saveSiteMemory(formFingerprint, window.location.href, confirmedMemory);
+      // Site memory lives in the extension's IndexedDB, which only the background can reach
+      await chrome.runtime.sendMessage({
+        type: 'SAVE_SITE_MEMORY',
+        fingerprint: formFingerprint,
+        url: window.location.href,
+        mappings: confirmedMemory,
+      });
     }
 
     setIsFilling(false);
@@ -123,6 +193,13 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
   };
 
   const getTierBadge = (s: Suggestion) => {
+    if (aiFilled[s.fieldHandle] || s.source === 'ai') {
+      return (
+        <span style={{ ...styles.badge, background: 'rgba(236, 72, 153, 0.18)', color: '#f9a8d4', border: '1px solid rgba(236, 72, 153, 0.4)' }}>
+          ✨ AI
+        </span>
+      );
+    }
     if (s.sensitive) {
       return (
         <span style={{ ...styles.badge, background: 'rgba(245, 158, 11, 0.2)', color: '#fbbf24', border: '1px solid rgba(245, 158, 11, 0.4)' }}>
@@ -180,6 +257,33 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
         <span>Review before filling. Values go into the form only when you approve them. AutoQuill <b>never</b> submits.</span>
       </div>
 
+      {/* AI bar */}
+      <div style={styles.aiBar}>
+        {aiProvider ? (
+          <>
+            <button
+              style={{ ...styles.aiBtn, opacity: aiBusy || emptyHandles.length === 0 ? 0.6 : 1 }}
+              disabled={!!aiBusy || emptyHandles.length === 0}
+              onClick={() => askAI(emptyHandles, 'all')}
+              title="Draft answers for fields that are still empty, using your profile, resume and saved answers"
+            >
+              {aiBusy === 'all'
+                ? 'Thinking…'
+                : `✨ Answer ${emptyHandles.length} empty field${emptyHandles.length === 1 ? '' : 's'} with AI`}
+            </button>
+            <span style={styles.aiProviderText}>{aiProvider}</span>
+          </>
+        ) : (
+          <span style={styles.aiProviderText}>
+            ✨ AI answers are off.{' '}
+            <button style={styles.linkBtn} onClick={() => chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS_PAGE' })}>
+              Add an API key
+            </button>
+          </span>
+        )}
+      </div>
+      {aiError && <div style={styles.aiError}>{aiError}</div>}
+
       {/* Report Toast if finished */}
       {fillReport && (
         <div style={styles.successReport}>
@@ -216,14 +320,26 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
                     {desc?.required && <span style={{ color: '#ef4444', marginLeft: 3 }}>*</span>}
                   </span>
                 </label>
-                {getTierBadge(s)}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {getTierBadge(s)}
+                  {aiProvider && (
+                    <button
+                      style={styles.aiMiniBtn}
+                      disabled={!!aiBusy}
+                      onClick={() => askAI([s.fieldHandle], s.fieldHandle)}
+                      title={currentVal.trim() ? 'Rewrite this answer with AI' : 'Answer this with AI'}
+                    >
+                      {aiBusy === s.fieldHandle ? '…' : '✨'}
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Value Input */}
               <div style={styles.inputWrapper}>
                 {desc?.type === 'long_text' ? (
                   <textarea
-                    rows={2}
+                    rows={aiFilled[s.fieldHandle] ? 5 : 2}
                     value={currentVal}
                     placeholder="Enter answer..."
                     onChange={(e) => handleValueChange(s.fieldHandle, e.target.value)}
@@ -416,6 +532,55 @@ const styles: Record<string, React.CSSProperties> = {
     outline: 'none',
     resize: 'vertical',
     fontFamily: 'inherit',
+  },
+  aiBar: {
+    margin: '8px 16px 0 16px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '8px',
+  },
+  aiBtn: {
+    background: 'linear-gradient(135deg, #db2777 0%, #9333ea 100%)',
+    color: '#ffffff',
+    border: 'none',
+    borderRadius: '8px',
+    padding: '7px 12px',
+    fontSize: '12px',
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  aiMiniBtn: {
+    background: 'rgba(147, 51, 234, 0.2)',
+    border: '1px solid rgba(147, 51, 234, 0.4)',
+    borderRadius: '6px',
+    color: '#f0abfc',
+    fontSize: '12px',
+    cursor: 'pointer',
+    padding: '1px 6px',
+    lineHeight: 1.4,
+  },
+  aiProviderText: {
+    fontSize: '11px',
+    color: '#94a3b8',
+  },
+  linkBtn: {
+    background: 'transparent',
+    border: 'none',
+    color: '#a5b4fc',
+    fontSize: '11px',
+    cursor: 'pointer',
+    textDecoration: 'underline',
+    padding: 0,
+  },
+  aiError: {
+    margin: '6px 16px 0 16px',
+    padding: '8px 10px',
+    borderRadius: '8px',
+    fontSize: '12px',
+    background: 'rgba(239, 68, 68, 0.12)',
+    border: '1px solid rgba(239, 68, 68, 0.35)',
+    color: '#fca5a5',
   },
   explanationText: {
     fontSize: '11px',

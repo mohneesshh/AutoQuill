@@ -5,6 +5,7 @@ import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { Suggestion, FieldDescriptor, FormAdapter } from '../../types';
 import { ReviewPanel } from './ReviewPanel';
+import { PageContext } from '../../engine/templating';
 
 let shadowHost: HTMLElement | null = null;
 let reactRoot: Root | null = null;
@@ -29,6 +30,9 @@ export function openReviewPanel(params: {
   descriptors: FieldDescriptor[];
   adapter: FormAdapter;
   formFingerprint: string;
+  /** Name of the configured AI provider, or null when AI isn't set up */
+  aiProvider: string | null;
+  pageContext: PageContext;
   onFillComplete?: (filledCount: number) => void;
 }): void {
   closeReviewPanel(); // Close any existing instance
@@ -79,6 +83,8 @@ export function openReviewPanel(params: {
       descriptors={params.descriptors}
       adapter={params.adapter}
       formFingerprint={params.formFingerprint}
+      aiProvider={params.aiProvider}
+      pageContext={params.pageContext}
       onClose={closeReviewPanel}
       onFillComplete={params.onFillComplete}
     />
