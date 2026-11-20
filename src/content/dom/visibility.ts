@@ -21,6 +21,13 @@ export function isElementVisible(el: HTMLElement): boolean {
     return false;
   }
 
+  // Custom-styled radios/checkboxes hide the native input (opacity 0, 1px, off-screen)
+  // and draw their own control — judge those by their visible label instead.
+  if (el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')) {
+    const label = el.labels?.[0] ?? el.closest('label');
+    if (label) return isElementVisible(label as HTMLElement);
+  }
+
   // 3. Computed style display or visibility
   if (typeof window !== 'undefined' && window.getComputedStyle) {
     const style = window.getComputedStyle(el);

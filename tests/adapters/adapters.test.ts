@@ -1,9 +1,9 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
 import {
   getAdapterForPage,
   GenericFormAdapter,
   GoogleFormsAdapter,
-  TallyFormAdapter,
   TypeformAdapter,
   MicrosoftFormsAdapter,
 } from '../../src/content/adapters/registry';
@@ -20,11 +20,9 @@ describe('Form Adapters & Detection', () => {
     expect(adapter.name).toBe('Google Forms');
   });
 
-  it('detects Tally Forms by URL', () => {
+  it('handles Tally Forms with the generic adapter', () => {
     const adapter = getAdapterForPage(dummyDoc, 'https://tally.so/r/mZOp12');
-    expect(adapter).toBeInstanceOf(TallyFormAdapter);
-    expect(adapter.id).toBe('tally');
-    expect(adapter.name).toBe('Tally Forms');
+    expect(adapter).toBeInstanceOf(GenericFormAdapter);
   });
 
   it('detects Typeform by URL', () => {
@@ -48,39 +46,19 @@ describe('Form Adapters & Detection', () => {
     expect(adapter.name).toBe('Standard Web Form');
   });
 
-  it('GenericFormAdapter scans provided mock elements correctly', () => {
-    const mockInput = {
-      tagName: 'INPUT',
-      type: 'email',
-      id: 'user_email',
-      name: 'email',
-      hasAttribute: (attr: string) => attr === 'required',
-      getAttribute: (attr: string) => (attr === 'autocomplete' ? 'email' : null),
-      closest: () => null,
-      parentElement: null,
-      getBoundingClientRect: () => ({ width: 100, height: 30, right: 100, bottom: 30 }),
-      nodeType: 1,
-    } as unknown as HTMLElement;
+  it('GenericFormAdapter scans a real form correctly', () => {
+    const root = document.createElement('form');
+    root.innerHTML = '<label for="user_email">Email</label><input type="email" id="user_email" name="email" autocomplete="email" required>';
+    document.body.appendChild(root);
+    // happy-dom does no layout, so give every element a non-zero box
+    HTMLElement.prototype.getBoundingClientRect = () => ({ width: 100, height: 30, right: 100, bottom: 30 }) as DOMRect;
 
-    const mockRoot = {
-      querySelectorAll: () => [mockInput],
-    } as unknown as ParentNode;
-
-    // Temporarily mock window.getComputedStyle
-    (globalThis as any).window = {
-      getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
-      HTMLInputElement: function () { },
-      HTMLTextAreaElement: function () { },
-      HTMLSelectElement: function () { },
-    };
-    Object.setPrototypeOf(mockInput, (globalThis as any).window.HTMLInputElement.prototype);
-
-    const adapter = new GenericFormAdapter();
-    const fields = adapter.scan(mockRoot);
+    const fields = new GenericFormAdapter().scan(root);
 
     expect(fields.length).toBe(1);
     expect(fields[0].type).toBe('email');
     expect(fields[0].required).toBe(true);
     expect(fields[0].structural.autocomplete).toBe('email');
+    root.remove();
   });
 });

@@ -65,17 +65,3 @@ export async function saveSiteMemory(
     console.warn('[AutoQuill] Error saving site memory:', err);
   }
 }
-
-/** Delete all or a specific site memory entry */
-export async function clearSiteMemory(formFingerprint?: string): Promise<void> {
-  try {
-    const db = await getDB();
-    if (formFingerprint) {
-      await db.delete('site_memory', formFingerprint);
-    } else {
-      await db.clear('site_memory');
-    }
-  } catch (err) {
-    console.warn('[AutoQuill] Error clearing site memory:', err);
-  }
-}

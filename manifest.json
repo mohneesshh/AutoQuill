@@ -2,12 +2,13 @@
   "manifest_version": 3,
   "name": "AutoQuill",
   "version": "0.2.0",
-  "description": "Offline form-autofill for Google Forms, Typeform, Tally & web forms using your saved profile data. No external AI, no network calls, no auto-submit.",
+  "description": "Form autofill for Google Forms, Typeform, Microsoft Forms & web forms using your saved profile. Optional AI answers (Chrome on-device or your own API key). Never auto-submits.",
   "permissions": [
     "storage",
     "activeTab",
     "commands",
-    "scripting"
+    "scripting",
+    "offscreen"
   ],
   "action": {
     "default_popup": "src/popup/index.html",

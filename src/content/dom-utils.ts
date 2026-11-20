@@ -3,43 +3,6 @@
 // ============================================================
 
 /**
- * Robustly set the value of an input or textarea element,
- * bypassing React/Closure prototype setter interception
- * and triggering standard DOM events.
- */
-export function setInputValue(
-  el: HTMLInputElement | HTMLTextAreaElement,
-  value: string
-): boolean {
-  try {
-    el.focus();
-
-    // Use native prototype descriptor to update value
-    const prototype =
-      el instanceof HTMLInputElement
-        ? window.HTMLInputElement.prototype
-        : window.HTMLTextAreaElement.prototype;
-
-    const descriptor = Object.getOwnPropertyDescriptor(prototype, 'value');
-    if (descriptor?.set) {
-      descriptor.set.call(el, value);
-    } else {
-      el.value = value;
-    }
-
-    // Dispatch full cycle of events
-    el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
-    el.dispatchEvent(new Event('blur', { bubbles: true, composed: true }));
-
-    return true;
-  } catch (err) {
-    console.error('[AutoQuill] Failed to set input value:', err);
-    return false;
-  }
-}
-
-/**
  * Add a subtle, sleek highlight animation to visually confirm autofill
  */
 export function highlightField(element: HTMLElement, success = true): void {

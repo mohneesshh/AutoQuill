@@ -4,7 +4,7 @@
 import { FormAdapter, FieldDescriptor, FieldType } from '../../types';
 import { isElementVisible } from '../dom/visibility';
 import { cleanLabel } from '../dom-utils';
-import { fillElement } from '../dom/filler';
+import { fillElement, optionText } from '../dom/filler';
 import { registerElement, getElementByHandle } from '../dom/elementStore';
 
 export class MicrosoftFormsAdapter implements FormAdapter {
@@ -35,9 +35,23 @@ export class MicrosoftFormsAdapter implements FormAdapter {
       const rawLabel = cleanLabel(titleEl?.innerText?.trim() || '');
       if (!rawLabel) continue;
 
-      const input = item.querySelector<HTMLElement>(
-        'input:not([type="hidden"]), textarea, div[role="radio"], div[role="checkbox"], select'
+      const choices = Array.from(
+        item.querySelectorAll<HTMLElement>('input[type="radio"], input[type="checkbox"], [role="radio"], [role="checkbox"]')
       );
+      if (choices.length > 0) {
+        // Register the whole question block; the filler picks the matching option inside it
+        descriptors.push({
+          handle: registerElement(item),
+          label: rawLabel,
+          type: 'choice',
+          options: choices.map(optionText).filter(Boolean),
+          required: item.innerText.includes('*'),
+          structural: {},
+        });
+        continue;
+      }
+
+      const input = item.querySelector<HTMLElement>('input:not([type="hidden"]), textarea, select, [role="combobox"]');
       if (!input || !isElementVisible(input)) continue;
 
       let type: FieldType = 'text';
@@ -48,7 +62,7 @@ export class MicrosoftFormsAdapter implements FormAdapter {
         else if (it === 'tel') type = 'phone';
         else if (it === 'number') type = 'number';
         else if (it === 'date') type = 'date';
-      } else if (input.getAttribute('role') === 'radio' || input.getAttribute('role') === 'checkbox') {
+      } else if (input instanceof HTMLSelectElement || input.getAttribute('role') === 'combobox') {
         type = 'choice';
       }
 

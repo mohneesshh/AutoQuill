@@ -1,80 +1,82 @@
 // ============================================================
 // AutoQuill — Background Service Worker (MV3)
 // ============================================================
-import { PROFILE_PRESETS } from '../storage/presets';
-import { syncActiveProfileToStorage } from '../storage/db';
-
-console.log('[AutoQuill] Service worker loaded.');
+// The single owner of extension data. Content scripts run in the web page's origin, so
+// they can't open the extension's IndexedDB — they ask this worker over messaging instead.
+import { getActiveProfile, getAllProfiles } from '../storage/profileRepo';
+import { getAllAnswers, saveAnswer } from '../storage/answerRepo';
+import { getSiteMemory, saveSiteMemory } from '../storage/siteMemoryRepo';
+import { getSettings } from '../storage/settingsRepo';
+import { answerQuestions } from '../ai/answer';
+import { describeProvider } from '../ai/providers';
+import type { AnswerEntry } from '../types';
 
 chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason === 'install') {
-    console.log('[AutoQuill] Installed. Initializing default preset profile...');
-    const defaultProfile = PROFILE_PRESETS[0].createProfile();
-
-    await syncActiveProfileToStorage(defaultProfile);
-    chrome.storage.local.set({
-      overlayEnabled: true,
-      autoquill_user_settings: {
-        activeProfileId: defaultProfile.id,
-        inlineChipEnabled: true,
-        siteMode: 'all',
-        disabledHosts: [],
-        shortcutHints: true,
-        overlayEnabled: true,
-      },
-    });
+    await getAllProfiles(); // seeds the default profile on first run
+    chrome.runtime.openOptionsPage();
   }
 });
 
-// Listen for keyboard command triggers (e.g. Alt+Shift+F)
-if (chrome.commands?.onCommand) {
-  chrome.commands.onCommand.addListener(async (command) => {
-    if (command === 'fill_all') {
-      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      const activeTabId = tabs[0]?.id;
-      if (activeTabId) {
-        chrome.tabs.sendMessage(activeTabId, { type: 'OPEN_REVIEW_PANEL' }).catch(() => {
-          // Tab might not have content script loaded
-        });
-      }
-    }
-  });
-}
+chrome.commands?.onCommand.addListener(async (command) => {
+  if (command !== 'fill_all') return;
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: 'OPEN_REVIEW_PANEL' }).catch(() => {});
+});
 
-// Listen for messages from popup, options, or content scripts
+type Handler = (msg: any) => Promise<unknown>;
+
+const handlers: Record<string, Handler> = {
+  async GET_FILL_CONTEXT(msg: { fingerprint?: string }) {
+    const [profile, answers, settings, siteMemory] = await Promise.all([
+      getActiveProfile(),
+      getAllAnswers(),
+      getSettings(),
+      msg.fingerprint ? getSiteMemory(msg.fingerprint) : null,
+    ]);
+    const { ai, ...publicSettings } = settings; // the API key never leaves the extension
+    return { profile, answers, settings: publicSettings, siteMemory, aiProvider: await describeProvider(ai) };
+  },
+
+  async SAVE_SITE_MEMORY(msg: { fingerprint: string; url: string; mappings: Record<string, any> }) {
+    await saveSiteMemory(msg.fingerprint, msg.url, msg.mappings);
+    return { ok: true };
+  },
+
+  async SAVE_ANSWER(msg: { question: string; answer: string }) {
+    const entry: AnswerEntry = {
+      id: `ans_${Date.now()}`,
+      title: msg.question.trim(),
+      questionVariants: [msg.question.trim().toLowerCase()],
+      answer: msg.answer.trim(),
+      tags: ['saved_from_form'],
+      usageCount: 0,
+    };
+    await saveAnswer(entry);
+    return { ok: true, id: entry.id };
+  },
+
+  async AI_ANSWER(msg: { questions: any[]; page: any }) {
+    try {
+      const [profile, answers, settings] = await Promise.all([getActiveProfile(), getAllAnswers(), getSettings()]);
+      if (!profile) return { ok: false, error: 'No active profile.' };
+      const result = await answerQuestions(settings.ai, msg.questions, profile, answers, msg.page);
+      return { ok: true, answers: result };
+    } catch (err: any) {
+      console.warn('[AutoQuill] AI request failed:', err);
+      return { ok: false, error: err?.message || String(err) };
+    }
+  },
+
+  async OPEN_OPTIONS_PAGE() {
+    await chrome.runtime.openOptionsPage();
+    return { ok: true };
+  },
+};
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message.type === 'GET_ACTIVE_PROFILE') {
-    chrome.storage.local.get(['activeProfileData', 'activeProfileId'], (result) => {
-      sendResponse({
-        activeProfileId: result.activeProfileId ?? null,
-        activeProfileData: result.activeProfileData ?? null,
-      });
-    });
-    return true;
-  }
-
-  if (message.type === 'SET_ACTIVE_PROFILE') {
-    chrome.storage.local.set(
-      {
-        activeProfileId: message.profileId,
-        activeProfileData: message.profile,
-      },
-      () => {
-        sendResponse({ success: true });
-      }
-    );
-    return true;
-  }
-
-  if (message.type === 'OPEN_OPTIONS_PAGE') {
-    if (chrome.runtime?.openOptionsPage) {
-      chrome.runtime.openOptionsPage();
-    } else if (chrome.tabs?.create) {
-      chrome.tabs.create({ url: chrome.runtime.getURL('src/options/index.html') });
-    }
-    sendResponse({ success: true });
-    return true;
-  }
+  const handler = handlers[message?.type];
+  if (!handler) return; // e.g. messages addressed to the offscreen document
+  handler(message).then(sendResponse, (err) => sendResponse({ ok: false, error: String(err) }));
+  return true;
 });
-
-export { };

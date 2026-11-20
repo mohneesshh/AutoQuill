@@ -1,152 +1,143 @@
 // ============================================================
 // AutoQuill — Form Adapters: Generic HTML Adapter (Fallback)
 // ============================================================
+// Handles any site: native inputs, radio/checkbox groups, ARIA widgets,
+// comboboxes, contenteditable editors — including fields inside open shadow roots.
 import { FormAdapter, FieldDescriptor, FieldType } from '../../types';
 import { isElementVisible } from '../dom/visibility';
-import { resolveFieldLabel } from '../dom/labelResolver';
-import { fillElement } from '../dom/filler';
+import { resolveFieldLabel, resolveGroupLabel } from '../dom/labelResolver';
+import { fillElement, optionText } from '../dom/filler';
 import { registerElement, getElementByHandle } from '../dom/elementStore';
+import { deepQuerySelectorAll, rootOf } from '../dom/deepQuery';
+
+const FIELD_SELECTOR = [
+  'input:not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="hidden"]):not([type="password"]):not([type="image"]):not([type="file"]):not([type="search"])',
+  'textarea',
+  'select',
+  '[contenteditable="true"]',
+  '[role="combobox"]:not(input)',
+  '[role="radiogroup"]',
+  '[role="textbox"]',
+].join(', ');
+
+function inferTextType(input: HTMLInputElement, label: string): FieldType {
+  const t = input.type.toLowerCase();
+  const l = label.toLowerCase();
+  if (t === 'email' || /e-?mail/.test(l)) return 'email';
+  if (t === 'tel' || /phone|mobile|whatsapp/.test(l)) return 'phone';
+  if (t === 'number') return 'number';
+  if (t === 'date') return 'date';
+  if (t === 'url' || /\burl\b|link|website|portfolio|linkedin|github/.test(l)) return 'url';
+  return 'text';
+}
 
 export class GenericFormAdapter implements FormAdapter {
   id = 'generic_html';
   name = 'Standard Web Form';
   priority = 1;
 
-  detect(_doc: Document, _url: URL): boolean {
-    return true; // Always available as universal fallback
+  detect(): boolean {
+    return true; // universal fallback
   }
 
   scan(root: ParentNode = document): FieldDescriptor[] {
     const descriptors: FieldDescriptor[] = [];
-    const processedRadioGroups = new Set<string>();
-
-    const query = [
-      'input:not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="hidden"]):not([type="password"]):not([type="image"])',
-      'textarea',
-      'select',
-      '[contenteditable="true"]',
-      'div[role="combobox"]',
-      'div[role="radiogroup"]',
-    ].join(', ');
-
-    const elements = Array.from(root.querySelectorAll<HTMLElement>(query));
+    const seenGroups = new Set<string>();
+    const elements = deepQuerySelectorAll<HTMLElement>(root, FIELD_SELECTOR);
 
     for (const el of elements) {
+      if (el.closest('#autoquill-floating-launcher')) continue; // our own UI
+      // A combobox wrapper around a real <input>: the input itself is the field
+      if (el.getAttribute('role') === 'combobox' && el.querySelector('input')) continue;
       if (!isElementVisible(el)) continue;
 
-      const isInput =
-        (typeof HTMLInputElement !== 'undefined' && el instanceof HTMLInputElement) ||
-        el.tagName === 'INPUT';
-      const isTextarea =
-        (typeof HTMLTextAreaElement !== 'undefined' && el instanceof HTMLTextAreaElement) ||
-        el.tagName === 'TEXTAREA';
-      const isSelect =
-        (typeof HTMLSelectElement !== 'undefined' && el instanceof HTMLSelectElement) ||
-        el.tagName === 'SELECT';
+      // ---- Native radio / checkbox groups ----
+      if (el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox')) {
+        const scope: ParentNode = el.form ?? rootOf(el);
+        const groupKey = el.name ? `${el.type}:${el.name}` : '';
+        if (groupKey && seenGroups.has(groupKey)) continue;
+        if (groupKey) seenGroups.add(groupKey);
 
-      // Handle radio groups
-      if (isInput && (el as HTMLInputElement).type === 'radio') {
-        const groupName = (el as HTMLInputElement).name;
-        if (groupName && processedRadioGroups.has(groupName)) {
-          continue; // Already processed as group
-        }
-        if (groupName) {
-          processedRadioGroups.add(groupName);
-          const allRadios = Array.from(
-            root.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${CSS.escape(groupName)}"]`)
-          );
-          const options = allRadios.map((r) => r.value || r.labels?.[0]?.innerText?.trim() || '').filter(Boolean);
-          const labelInfo = resolveFieldLabel(allRadios[0]);
+        const group = el.name
+          ? Array.from(scope.querySelectorAll<HTMLInputElement>(`input[type="${el.type}"][name="${CSS.escape(el.name)}"]`))
+          : [el];
+        const isSingleCheckbox = el.type === 'checkbox' && group.length === 1;
+        const labelInfo = isSingleCheckbox ? resolveFieldLabel(el) : resolveGroupLabel(group);
 
-          const handle = registerElement(el);
-          descriptors.push({
-            handle,
-            label: labelInfo.label || groupName,
-            helpText: labelInfo.helpText,
-            section: labelInfo.sectionHeading,
-            type: 'choice',
-            options,
-            required: allRadios.some((r) => r.required),
-            structural: {
-              name: groupName,
-              inputType: 'radio',
-            },
-          });
+        descriptors.push({
+          handle: registerElement(el),
+          label: labelInfo.label || el.name || 'Choice',
+          helpText: labelInfo.helpText,
+          section: labelInfo.sectionHeading,
+          type: 'choice',
+          options: isSingleCheckbox ? ['Yes', 'No'] : group.map(optionText).filter(Boolean),
+          required: group.some((r) => r.required),
+          structural: { name: el.name || undefined, id: el.id || undefined, inputType: el.type },
+        });
+        continue;
+      }
+
+      // ---- ARIA radiogroup (custom widgets) ----
+      if (el.getAttribute('role') === 'radiogroup') {
+        const opts = Array.from(el.querySelectorAll<HTMLElement>('[role="radio"], input[type="radio"]'));
+        const labelInfo = opts.length ? resolveGroupLabel(opts) : resolveFieldLabel(el);
+        if (opts.length && el.querySelector('input[type="radio"][name]')) {
+          // native radios inside: they'll be picked up as a named group instead
           continue;
         }
+        descriptors.push({
+          handle: registerElement(el),
+          label: labelInfo.label || 'Choice',
+          type: 'choice',
+          options: opts.map(optionText).filter(Boolean),
+          required: el.getAttribute('aria-required') === 'true',
+          structural: { id: el.id || undefined },
+        });
+        continue;
       }
 
       const labelInfo = resolveFieldLabel(el);
-      if (!labelInfo.label && !el.getAttribute('name') && !el.id) continue;
-      const displayLabel = labelInfo.label || (el.getAttribute('name') || el.id || 'Field');
+      const name = el.getAttribute('name') || '';
+      if (!labelInfo.label && !name && !el.id) continue;
+      const label = labelInfo.label || name || el.id;
 
       let type: FieldType = 'text';
       const options: string[] = [];
-
-      if (isTextarea) {
+      if (el instanceof HTMLTextAreaElement || el.isContentEditable || el.getAttribute('aria-multiline') === 'true') {
         type = 'long_text';
-      } else if (isSelect) {
+      } else if (el instanceof HTMLSelectElement) {
         type = 'choice';
-        const sel = el as HTMLSelectElement;
-        if (sel.options) {
-          for (let i = 0; i < sel.options.length; i++) {
-            const optText = sel.options[i].text?.trim();
-            if (optText) options.push(optText);
-          }
+        for (const o of Array.from(el.options)) {
+          const text = o.text.trim();
+          // skip "Select…" placeholders
+          if (text && o.value !== '' && !/^(-+|select|choose|please select)/i.test(text)) options.push(text);
         }
-      } else if (isInput) {
-        const inputType = ((el as HTMLInputElement).type || 'text').toLowerCase();
-        if (inputType === 'email' || displayLabel.toLowerCase().includes('email')) {
-          type = 'email';
-        } else if (
-          inputType === 'tel' ||
-          displayLabel.toLowerCase().includes('phone') ||
-          displayLabel.toLowerCase().includes('mobile')
-        ) {
-          type = 'phone';
-        } else if (inputType === 'number') {
-          type = 'number';
-        } else if (inputType === 'date') {
-          type = 'date';
-        } else if (
-          inputType === 'url' ||
-          displayLabel.toLowerCase().includes('url') ||
-          displayLabel.toLowerCase().includes('link') ||
-          displayLabel.toLowerCase().includes('website')
-        ) {
-          type = 'url';
-        } else if (inputType === 'checkbox') {
-          type = 'choice';
-          if ((el as HTMLInputElement).value) options.push((el as HTMLInputElement).value);
-        }
-      } else if (el.getAttribute('role') === 'radiogroup' || el.getAttribute('role') === 'combobox') {
+      } else if (el instanceof HTMLInputElement) {
+        type = inferTextType(el, label);
+      } else if (el.getAttribute('role') === 'combobox') {
         type = 'choice';
       }
 
-      const handle = registerElement(el);
-      const isReq =
-        el.hasAttribute('required') ||
-        el.getAttribute('aria-required') === 'true' ||
-        displayLabel.includes('*');
-
+      const maxLength = (el as HTMLInputElement).maxLength;
       descriptors.push({
-        handle,
-        label: displayLabel,
+        handle: registerElement(el),
+        label,
         helpText: labelInfo.helpText,
         placeholder: labelInfo.placeholder,
         section: labelInfo.sectionHeading,
         type,
         options,
-        required: isReq,
+        required:
+          el.hasAttribute('required') || el.getAttribute('aria-required') === 'true' || /\*\s*$/.test(label),
         constraints: {
-          maxLength: (el as HTMLInputElement).maxLength > 0 ? (el as HTMLInputElement).maxLength : undefined,
+          maxLength: maxLength > 0 ? maxLength : undefined,
           pattern: (el as HTMLInputElement).pattern || undefined,
         },
         structural: {
           autocomplete: el.getAttribute('autocomplete') || undefined,
-          name: el.getAttribute('name') || undefined,
+          name: name || undefined,
           id: el.id || undefined,
-          inputType: isInput ? (el as HTMLInputElement).type : undefined,
+          inputType: el instanceof HTMLInputElement ? el.type : undefined,
         },
       });
     }
@@ -156,7 +147,6 @@ export class GenericFormAdapter implements FormAdapter {
 
   async fill(field: FieldDescriptor, value: string): Promise<boolean> {
     const el = getElementByHandle(field.handle);
-    if (!el) return false;
-    return fillElement(el, value);
+    return el ? fillElement(el, value) : false;
   }
 }

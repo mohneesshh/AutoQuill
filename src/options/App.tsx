@@ -890,34 +890,6 @@ export const App: React.FC = () => {
                     />
                   </div>
                 </div>
-
-                <div
-                  onClick={async () => {
-                    const updated = await updateSettings({ shortcutHints: !settings.shortcutHints });
-                    setSettingsState(updated);
-                  }}
-                  className="flex items-center justify-between cursor-pointer p-3 rounded-lg hover:bg-slate-800/40 transition"
-                >
-                  <div>
-                    <div className="text-xs font-semibold text-slate-200">
-                      Keyboard Shortcut Hints
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      Press <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[10px]">Alt+Shift+F</kbd> anytime on a form to review & fill
-                    </div>
-                  </div>
-                  <div
-                    className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out ${
-                      settings.shortcutHints ? 'bg-indigo-600' : 'bg-slate-700'
-                    }`}
-                  >
-                    <div
-                      className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
-                        settings.shortcutHints ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </div>
-                </div>
               </div>
 
               {/* Disabled Sites */}

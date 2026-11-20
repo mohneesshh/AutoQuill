@@ -28,7 +28,8 @@ export async function exportAllData(): Promise<string> {
     exportedAt: new Date().toISOString(),
     profiles,
     answerBank,
-    settings,
+    // Never write the API key into a backup file
+    settings: { ...settings, ai: { ...settings.ai, apiKey: '' } },
   };
 
   return JSON.stringify(payload, null, 2);
@@ -71,7 +72,9 @@ export async function importData(
 
     // Import settings
     if (data.settings && typeof data.settings === 'object') {
-      await updateSettings(data.settings);
+      const current = await getSettings();
+      const { ai, ...rest } = data.settings as Partial<UserSettings>;
+      await updateSettings({ ...rest, ai: { ...current.ai, ...ai, apiKey: current.ai.apiKey } });
     }
 
     return {

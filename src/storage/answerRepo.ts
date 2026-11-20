@@ -132,18 +132,6 @@ export async function getAllAnswers(): Promise<AnswerEntry[]> {
   }
 }
 
-/** Get a single answer by ID */
-export async function getAnswerById(id: string): Promise<AnswerEntry | null> {
-  try {
-    const db = await getDB();
-    const item = await db.get('answer_bank', id);
-    return item ?? null;
-  } catch (err) {
-    console.warn('[AutoQuill] Error getting answer by ID:', err);
-    return null;
-  }
-}
-
 /** Save (insert or update) an answer */
 export async function saveAnswer(answer: AnswerEntry): Promise<void> {
   try {
@@ -161,37 +149,5 @@ export async function deleteAnswer(id: string): Promise<void> {
     await db.delete('answer_bank', id);
   } catch (err) {
     console.warn('[AutoQuill] Error deleting answer:', err);
-  }
-}
-
-/** Record usage of an answer entry */
-export async function recordAnswerUsage(id: string): Promise<void> {
-  try {
-    const db = await getDB();
-    const answer = await db.get('answer_bank', id);
-    if (answer) {
-      answer.usageCount = (answer.usageCount || 0) + 1;
-      answer.lastUsedAt = new Date().toISOString();
-      await db.put('answer_bank', answer);
-    }
-  } catch (err) {
-    console.warn('[AutoQuill] Error recording answer usage:', err);
-  }
-}
-
-/** Add a question variant to an existing answer */
-export async function addVariantToAnswer(id: string, newVariant: string): Promise<void> {
-  try {
-    const db = await getDB();
-    const answer = await db.get('answer_bank', id);
-    if (answer) {
-      const clean = newVariant.trim().toLowerCase();
-      if (!answer.questionVariants.some((v) => v.toLowerCase() === clean)) {
-        answer.questionVariants.push(newVariant.trim());
-        await db.put('answer_bank', answer);
-      }
-    }
-  } catch (err) {
-    console.warn('[AutoQuill] Error adding variant to answer:', err);
   }
 }

@@ -136,6 +136,8 @@ export interface Profile {
   experiences: Experience[];
   education: Education[];
   documents: StoredDocument[];
+  /** Plain text of the uploaded resume plus any extra notes; used as AI context */
+  resumeText?: string;
   /** Backwards compatibility field for v1 callers */
   fields: ProfileField[];
 }
@@ -181,7 +183,7 @@ export interface Suggestion {
   fieldHandle: string;
   label: string;
   suggestedValue: string;
-  source: 'fact' | 'answer' | 'composite' | 'site_memory';
+  source: 'fact' | 'answer' | 'composite' | 'site_memory' | 'ai';
   matchedKey: string;
   matchedId?: string;
   confidence: number;
@@ -212,8 +214,23 @@ export interface UserSettings {
   inlineChipEnabled: boolean;
   siteMode: 'all' | 'allowlist';
   disabledHosts: string[];
-  shortcutHints: boolean;
   overlayEnabled: boolean;
+  ai: AISettings;
+}
+
+/**
+ * 'auto' = Chrome's on-device model if available, otherwise the API-key provider.
+ * 'off' disables all AI features.
+ */
+export type AIProvider = 'auto' | 'builtin' | 'gemini' | 'openai' | 'anthropic' | 'off';
+
+export interface AISettings {
+  provider: AIProvider;
+  /** Which cloud provider the API key belongs to (used when provider is 'auto') */
+  keyProvider: 'gemini' | 'openai' | 'anthropic';
+  apiKey: string;
+  /** Optional model override; empty = provider default */
+  model: string;
 }
 
 /** Legacy DOMField structure for existing content scripts and tests */
@@ -233,13 +250,6 @@ export interface MatchResult {
   confidence: number;
   tier: 'high' | 'low' | 'none' | 'ambiguous' | 'skipped';
   ambiguousCandidates?: ProfileField[];
-}
-
-/** Legacy MatchHistoryEntry */
-export interface MatchHistoryEntry {
-  formUrl: string;
-  confirmedMappings: Record<string, string>;
-  updatedAt: string;
 }
 
 // ------------------------------------------------------------

@@ -4,7 +4,6 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import {
   Profile,
-  MatchHistoryEntry,
   AnswerEntry,
   SiteMemory,
   UserSettings,
@@ -28,10 +27,6 @@ export interface AutoQuillDB extends DBSchema {
     key: string;
     value: SiteMemory;
   };
-  match_history: {
-    key: string;
-    value: MatchHistoryEntry;
-  };
   settings: {
     key: string;
     value: UserSettings & { id: string };
@@ -46,9 +41,6 @@ export function getDB(): Promise<IDBPDatabase<AutoQuillDB>> {
       upgrade(db, oldVersion) {
         if (!db.objectStoreNames.contains('profiles')) {
           db.createObjectStore('profiles', { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains('match_history')) {
-          db.createObjectStore('match_history', { keyPath: 'formUrl' });
         }
         if (oldVersion < 2) {
           if (!db.objectStoreNames.contains('answer_bank')) {

@@ -22,5 +22,9 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    // offscreen page isn't referenced by the manifest, so list it explicitly
+    rollupOptions: {
+      input: { offscreen: resolve(__dirname, 'src/offscreen/index.html') },
+    },
   },
 });

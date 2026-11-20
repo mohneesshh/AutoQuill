@@ -2,6 +2,7 @@
 // AutoQuill — Content DOM: Robust Label Resolver
 // ============================================================
 import { cleanLabel } from '../dom-utils';
+import { rootOf } from './deepQuery';
 
 export interface ResolvedLabelInfo {
   label: string;
@@ -17,14 +18,13 @@ export function resolveFieldLabel(element: HTMLElement): ResolvedLabelInfo {
   let labelText = '';
   let helpText = '';
   let sectionHeading = '';
-  const placeholder = (element as any).placeholder
-    ? (element as any).placeholder.trim()
-    : undefined;
+  const placeholder = (element as HTMLInputElement).placeholder?.trim() || undefined;
+  const root = rootOf(element);
 
   // 1. Check <label for="id">
   if (element.id) {
     try {
-      const labelFor = document.querySelector<HTMLElement>(`label[for="${CSS.escape(element.id)}"]`);
+      const labelFor = root.querySelector<HTMLElement>(`label[for="${CSS.escape(element.id)}"]`);
       if (labelFor && labelFor.innerText?.trim()) {
         labelText = labelFor.innerText.trim();
       }
@@ -51,7 +51,7 @@ export function resolveFieldLabel(element: HTMLElement): ResolvedLabelInfo {
     if (labelledBy) {
       const ids = labelledBy.split(/\s+/);
       const parts = ids
-        .map((id) => document.getElementById(id)?.innerText?.trim())
+        .map((id) => (root.getElementById(id) as HTMLElement | null)?.innerText?.trim())
         .filter(Boolean);
       if (parts.length > 0) {
         labelText = parts.join(' ');
@@ -108,7 +108,7 @@ export function resolveFieldLabel(element: HTMLElement): ResolvedLabelInfo {
   // 8. Help text resolution (aria-describedby or .help-text)
   const describedBy = element.getAttribute('aria-describedby');
   if (describedBy) {
-    const el = document.getElementById(describedBy);
+    const el = root.getElementById(describedBy.split(/\s+/)[0]) as HTMLElement | null;
     if (el?.innerText?.trim()) {
       helpText = el.innerText.trim();
     }
@@ -148,4 +148,45 @@ export function resolveFieldLabel(element: HTMLElement): ResolvedLabelInfo {
     sectionHeading: sectionHeading ? cleanLabel(sectionHeading) : undefined,
     placeholder,
   };
+}
+
+/**
+ * Question text for a group of radios/checkboxes. The per-option <label>s hold the
+ * option text, so look for the group's legend / aria label / nearest heading instead.
+ */
+export function resolveGroupLabel(inputs: HTMLElement[]): ResolvedLabelInfo {
+  const first = inputs[0];
+  const root = rootOf(first);
+
+  const group = first.closest<HTMLElement>('fieldset, [role="radiogroup"], [role="group"]');
+  if (group) {
+    const legend = group.querySelector<HTMLElement>(':scope > legend');
+    const labelledBy = group.getAttribute('aria-labelledby');
+    const text =
+      legend?.innerText ||
+      (labelledBy && (root.getElementById(labelledBy.split(/\s+/)[0]) as HTMLElement | null)?.innerText) ||
+      group.getAttribute('aria-label');
+    if (text?.trim()) return { label: cleanLabel(text) };
+  }
+
+  // Smallest ancestor that contains every option, then walk up looking for question text
+  let container: HTMLElement | null = first.parentElement;
+  while (container && !inputs.every((i) => container!.contains(i))) container = container.parentElement;
+
+  const isOptionText = (el: HTMLElement) =>
+    el.querySelector('input, select, textarea') !== null ||
+    inputs.some((i) => el.contains(i) || (i as HTMLInputElement).labels?.[0] === el);
+
+  for (let level = 0; container && level < 4; level++, container = container.parentElement) {
+    const candidates = container.querySelectorAll<HTMLElement>(
+      'legend, label, [role="heading"], h1, h2, h3, h4, h5, h6, p, span, div'
+    );
+    for (const c of Array.from(candidates)) {
+      const text = c.innerText?.trim();
+      if (text && text.length < 300 && !isOptionText(c)) {
+        return { label: cleanLabel(text) };
+      }
+    }
+  }
+  return resolveFieldLabel(first);
 }

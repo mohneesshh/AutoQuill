@@ -72,13 +72,14 @@ export function findBestChoiceOption(
     // 3. Substring match
     if (valNorm.length > 2 && optNorm.length > 2) {
       if (optNorm.includes(valNorm)) {
-        const score = 0.85 * (valNorm.length / optNorm.length);
+        // e.g. "India" → "India (+91)": containment is a strong signal even with extra text
+        const score = 0.45 + 0.4 * (valNorm.length / optNorm.length);
         if (score > bestScore) {
           bestScore = score;
           bestOption = rawOpt;
         }
       } else if (valNorm.includes(optNorm)) {
-        const score = 0.85 * (optNorm.length / valNorm.length);
+        const score = 0.45 + 0.4 * (optNorm.length / valNorm.length);
         if (score > bestScore) {
           bestScore = score;
           bestOption = rawOpt;
