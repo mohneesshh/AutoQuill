@@ -23,19 +23,21 @@ export function showInlineChip(
   chipHost.id = 'autoquill-inline-chip';
   chipHost.style.cssText = `
     position: fixed;
-    top: ${rect.bottom + window.scrollY + 6}px;
-    left: ${Math.max(12, rect.left + window.scrollX)}px;
+    top: ${rect.bottom + 6}px;
+    left: ${Math.max(12, Math.min(rect.left, window.innerWidth - 320))}px;
     z-index: 2147483640;
     display: flex;
     align-items: center;
     gap: 8px;
-    background: #0f172a;
-    border: 1px solid rgba(99, 102, 241, 0.5);
-    box-shadow: 0 8px 20px -4px rgba(0, 0, 0, 0.5), 0 0 10px rgba(99, 102, 241, 0.25);
-    border-radius: 8px;
-    padding: 6px 12px;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #f8fafc;
+    max-width: calc(100vw - 24px);
+    background: rgba(255, 253, 247, 0.92);
+    border: 1px solid rgba(202, 163, 69, 0.38);
+    box-shadow: 0 12px 32px rgba(67, 56, 31, 0.16), inset 0 1px 0 rgba(255,255,255,.9);
+    backdrop-filter: blur(18px) saturate(1.25);
+    border-radius: 14px;
+    padding: 8px 11px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    color: #302e27;
     font-size: 12px;
     cursor: pointer;
     user-select: none;
@@ -46,17 +48,24 @@ export function showInlineChip(
     suggestedText.length > 40 ? `${suggestedText.slice(0, 37)}...` : suggestedText;
 
   chipHost.innerHTML = `
-    <span style="display: flex; align-items: center; gap: 4px; color: #818cf8; font-weight: 600;">
+    <style>
+      #autoquill-inline-chip { transition: border-color 150ms ease, box-shadow 150ms ease; }
+      #autoquill-inline-chip:hover { border-color: rgba(202, 163, 69, 0.7) !important; box-shadow: 0 14px 34px rgba(67, 56, 31, 0.22), inset 0 1px 0 rgba(255,255,255,.9) !important; }
+      #autoquill-inline-chip:hover #aq-chip-fill { background: #efd88f !important; color: #5c430b !important; }
+      #autoquill-inline-chip #aq-chip-close { border-radius: 6px; transition: background 150ms ease, color 150ms ease; }
+      #autoquill-inline-chip #aq-chip-close:hover { background: rgba(168, 82, 73, 0.12) !important; color: #a85249 !important; }
+    </style>
+    <span style="display: flex; align-items: center; gap: 4px; color: #80631c; font-weight: 700;">
       ✦ AutoQuill
     </span>
-    <span style="color: #64748b;">|</span>
-    <span style="color: #cbd5e1; font-weight: 500;">
+    <span style="color: #b1a98f;">|</span>
+    <span style="color: #514d43; font-weight: 500;">
       "${truncatedVal}"
     </span>
-    <span style="font-size: 10px; background: rgba(99, 102, 241, 0.25); color: #c7d2fe; padding: 2px 5px; border-radius: 4px;">
+    <span id="aq-chip-fill" style="font-size: 10px; background: #f7e9bd; transition: background 150ms ease; color: #755817; padding: 4px 7px; border-radius: 8px; font-weight: 600;">
       Click to fill
     </span>
-    <span id="aq-chip-close" style="color: #64748b; margin-left: 2px; padding: 0 4px; cursor: pointer;" title="Dismiss">
+    <span id="aq-chip-close" style="color: #827a68; margin-left: 2px; padding: 0 4px; cursor: pointer;" title="Dismiss">
       ✕
     </span>
   `;

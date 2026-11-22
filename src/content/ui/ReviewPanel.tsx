@@ -195,14 +195,14 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
   const getTierBadge = (s: Suggestion) => {
     if (aiFilled[s.fieldHandle] || s.source === 'ai') {
       return (
-        <span style={{ ...styles.badge, background: 'rgba(236, 72, 153, 0.18)', color: '#f9a8d4', border: '1px solid rgba(236, 72, 153, 0.4)' }}>
+        <span style={{ ...styles.badge, background: '#fceaf3', color: '#8e3c66', border: '1px solid #f0c9dc' }}>
           ✨ AI
         </span>
       );
     }
     if (s.sensitive) {
       return (
-        <span style={{ ...styles.badge, background: 'rgba(245, 158, 11, 0.2)', color: '#fbbf24', border: '1px solid rgba(245, 158, 11, 0.4)' }}>
+        <span style={{ ...styles.badge, background: '#fff4d7', color: '#805d13', border: '1px solid #f0dfa9' }}>
           ⚠ Sensitive
         </span>
       );
@@ -210,25 +210,25 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
     switch (s.tier) {
       case 'high':
         return (
-          <span style={{ ...styles.badge, background: 'rgba(16, 185, 129, 0.2)', color: '#34d399', border: '1px solid rgba(16, 185, 129, 0.4)' }}>
+          <span style={{ ...styles.badge, background: '#e9f5ed', color: '#276c42', border: '1px solid #cce7d4' }}>
             ✓ High ({Math.round(s.confidence * 100)}%)
           </span>
         );
       case 'medium':
         return (
-          <span style={{ ...styles.badge, background: 'rgba(59, 130, 246, 0.2)', color: '#60a5fa', border: '1px solid rgba(59, 130, 246, 0.4)' }}>
+          <span style={{ ...styles.badge, background: '#e9f2fb', color: '#315f8b', border: '1px solid #cbdff2' }}>
             ~ Medium ({Math.round(s.confidence * 100)}%)
           </span>
         );
       case 'ambiguous':
         return (
-          <span style={{ ...styles.badge, background: 'rgba(168, 85, 247, 0.2)', color: '#c084fc', border: '1px solid rgba(168, 85, 247, 0.4)' }}>
+          <span style={{ ...styles.badge, background: '#f2edfb', color: '#694d94', border: '1px solid #dfd2f3' }}>
             ? Ambiguous
           </span>
         );
       default:
         return (
-          <span style={{ ...styles.badge, background: 'rgba(148, 163, 184, 0.15)', color: '#94a3b8' }}>
+          <span style={{ ...styles.badge, background: '#f0eee8', color: '#706b61', border: '1px solid #e3dfd5' }}>
             No match
           </span>
         );
@@ -240,14 +240,14 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
       {/* Header */}
       <div style={styles.header}>
         <div style={styles.brandRow}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#818cf8" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#bd8e20" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
             <path d="m15 5 4 4" />
           </svg>
           <span style={styles.title}>AutoQuill Review & Fill</span>
           <span style={styles.countPill}>{initialSuggestions.length} fields</span>
         </div>
-        <button style={styles.closeBtn} onClick={onClose} title="Close Panel">
+        <button className="aq-btn-soft" style={styles.closeBtn} onClick={onClose} title="Close Panel">
           ✕
         </button>
       </div>
@@ -262,6 +262,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
         {aiProvider ? (
           <>
             <button
+              className="aq-btn-primary"
               style={{ ...styles.aiBtn, opacity: aiBusy || emptyHandles.length === 0 ? 0.6 : 1 }}
               disabled={!!aiBusy || emptyHandles.length === 0}
               onClick={() => askAI(emptyHandles, 'all')}
@@ -276,7 +277,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
         ) : (
           <span style={styles.aiProviderText}>
             ✨ AI answers are off.{' '}
-            <button style={styles.linkBtn} onClick={() => chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS_PAGE' })}>
+            <button className="aq-btn-text" style={styles.linkBtn} onClick={() => chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS_PAGE' })}>
               Add an API key
             </button>
           </span>
@@ -301,13 +302,14 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
           return (
             <div
               key={s.fieldHandle}
+              className="aq-field-card"
               style={{
                 ...styles.card,
-                borderColor: isChecked ? 'rgba(99, 102, 241, 0.4)' : 'rgba(255, 255, 255, 0.08)',
-                background: isChecked ? 'rgba(15, 23, 42, 0.9)' : 'rgba(15, 23, 42, 0.5)',
+                borderColor: isChecked ? 'rgba(202, 157, 48, 0.42)' : 'rgba(111, 98, 67, 0.13)',
+                background: isChecked ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 255, 255, 0.68)',
               }}
             >
-              <div style={styles.cardHeader}>
+              <div className="aq-card-header" style={styles.cardHeader}>
                 <label style={styles.checkboxLabel}>
                   <input
                     type="checkbox"
@@ -315,15 +317,16 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
                     onChange={() => handleToggleSelect(s.fieldHandle)}
                     style={styles.checkbox}
                   />
-                  <span style={styles.fieldLabel}>
+                  <span className="aq-field-label" style={styles.fieldLabel}>
                     {s.label}
                     {desc?.required && <span style={{ color: '#ef4444', marginLeft: 3 }}>*</span>}
                   </span>
                 </label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div className="aq-card-tools" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   {getTierBadge(s)}
                   {aiProvider && (
                     <button
+                      className="aq-btn-soft"
                       style={styles.aiMiniBtn}
                       disabled={!!aiBusy}
                       onClick={() => askAI([s.fieldHandle], s.fieldHandle)}
@@ -369,16 +372,17 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
       {/* Action Footer */}
       <div style={styles.footer}>
         <div style={styles.toggleRow}>
-          <button style={styles.subtleBtn} onClick={() => handleSelectAll(true)}>
+          <button className="aq-btn-text" style={styles.subtleBtn} onClick={() => handleSelectAll(true)}>
             Select All
           </button>
-          <span style={{ color: '#475569' }}>|</span>
-          <button style={styles.subtleBtn} onClick={() => handleSelectAll(false)}>
+          <span style={{ color: '#c9c2b0' }}>|</span>
+          <button className="aq-btn-text" style={styles.subtleBtn} onClick={() => handleSelectAll(false)}>
             Clear
           </button>
         </div>
 
         <button
+          className="aq-btn-primary"
           style={{
             ...styles.fillBtn,
             opacity: selectedCount === 0 || isFilling ? 0.6 : 1,
@@ -399,202 +403,226 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     flexDirection: 'column',
     height: '100%',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-    color: '#f8fafc',
-    background: '#090d16',
+    minHeight: 0,
+    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif',
+    color: '#29271f',
+    background: 'linear-gradient(155deg, rgba(255, 254, 250, 0.97), rgba(249, 246, 237, 0.96))',
   },
   header: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: '16px 20px',
-    borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
-    background: 'rgba(15, 23, 42, 0.8)',
+    gap: '12px',
+    padding: '17px 20px',
+    borderBottom: '1px solid rgba(113, 94, 48, 0.12)',
+    background: 'rgba(255, 255, 255, 0.68)',
+    backdropFilter: 'blur(24px)',
   },
   brandRow: {
     display: 'flex',
     alignItems: 'center',
-    gap: '10px',
+    minWidth: 0,
+    gap: '9px',
   },
   title: {
-    fontSize: '15px',
+    fontSize: '14px',
     fontWeight: 700,
-    background: 'linear-gradient(to right, #ffffff, #c7d2fe)',
-    WebkitBackgroundClip: 'text',
-    WebkitTextFillColor: 'transparent',
+    color: '#342f22',
+    whiteSpace: 'nowrap',
   },
   countPill: {
     fontSize: '11px',
-    padding: '2px 8px',
-    borderRadius: '12px',
-    background: 'rgba(99, 102, 241, 0.25)',
-    color: '#a5b4fc',
+    padding: '4px 9px',
+    borderRadius: '999px',
+    background: '#fff4d4',
+    color: '#775710',
     fontWeight: 600,
+    whiteSpace: 'nowrap',
   },
   closeBtn: {
-    background: 'transparent',
+    flexShrink: 0,
+    background: 'rgba(115, 103, 77, 0.07)',
     border: 'none',
-    color: '#94a3b8',
-    fontSize: '16px',
+    color: '#716c61',
+    fontSize: '15px',
     cursor: 'pointer',
-    padding: '4px',
-    borderRadius: '4px',
+    padding: '7px 9px',
+    borderRadius: '10px',
     lineHeight: 1,
   },
   noticeBox: {
-    margin: '12px 16px 4px 16px',
-    padding: '8px 12px',
-    borderRadius: '8px',
+    margin: '12px 16px 5px',
+    padding: '10px 13px',
+    borderRadius: '13px',
     fontSize: '12px',
-    background: 'rgba(99, 102, 241, 0.12)',
-    border: '1px solid rgba(99, 102, 241, 0.25)',
-    color: '#c7d2fe',
-    lineHeight: 1.4,
+    background: 'rgba(255, 246, 219, 0.78)',
+    border: '1px solid rgba(218, 184, 100, 0.32)',
+    color: '#65542d',
+    lineHeight: 1.5,
   },
   successReport: {
-    margin: '8px 16px 0 16px',
+    margin: '8px 16px 0',
     padding: '10px 12px',
-    borderRadius: '8px',
+    borderRadius: '12px',
     fontSize: '12px',
-    background: 'rgba(16, 185, 129, 0.15)',
-    border: '1px solid rgba(16, 185, 129, 0.4)',
-    color: '#6ee7b7',
+    background: '#eaf6ee',
+    border: '1px solid #c8e7d1',
+    color: '#286a40',
   },
   list: {
     flex: 1,
+    minHeight: 0,
     overflowY: 'auto',
-    padding: '12px 16px',
+    padding: '12px 16px 16px',
     display: 'flex',
     flexDirection: 'column',
-    gap: '10px',
+    gap: '11px',
   },
   card: {
-    borderRadius: '10px',
-    border: '1px solid rgba(255, 255, 255, 0.08)',
-    padding: '12px',
-    transition: 'all 0.15s ease',
+    minWidth: 0,
+    borderRadius: '16px',
+    border: '1px solid rgba(111, 98, 67, 0.13)',
+    padding: '13px 14px',
+    boxShadow: '0 5px 18px rgba(73, 62, 35, 0.045), inset 0 1px 0 rgba(255,255,255,.8)',
+    transition: 'border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease',
   },
   cardHeader: {
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: '8px',
-    gap: '8px',
+    marginBottom: '9px',
+    gap: '10px',
   },
   checkboxLabel: {
     display: 'flex',
-    alignItems: 'center',
-    gap: '8px',
+    alignItems: 'flex-start',
+    minWidth: 0,
+    gap: '9px',
     cursor: 'pointer',
     flex: 1,
+    paddingTop: '2px',
   },
   checkbox: {
-    accentColor: '#6366f1',
+    accentColor: '#bd8e20',
     cursor: 'pointer',
-    width: '15px',
-    height: '15px',
+    width: '16px',
+    height: '16px',
+    flexShrink: 0,
+    margin: 0,
   },
   fieldLabel: {
+    minWidth: 0,
     fontSize: '13px',
     fontWeight: 600,
-    color: '#e2e8f0',
+    color: '#343127',
+    lineHeight: 1.4,
+    overflowWrap: 'anywhere',
   },
   badge: {
-    fontSize: '11px',
-    fontWeight: 500,
-    padding: '2px 8px',
-    borderRadius: '12px',
+    fontSize: '10px',
+    lineHeight: 1.35,
+    fontWeight: 600,
+    padding: '4px 8px',
+    borderRadius: '999px',
     whiteSpace: 'nowrap',
   },
   inputWrapper: {
-    marginTop: '6px',
+    marginTop: '7px',
   },
   input: {
     width: '100%',
     boxSizing: 'border-box',
-    padding: '8px 10px',
-    borderRadius: '6px',
-    background: 'rgba(30, 41, 59, 0.8)',
-    border: '1px solid rgba(255, 255, 255, 0.12)',
-    color: '#ffffff',
+    padding: '10px 11px',
+    borderRadius: '11px',
+    background: 'rgba(255, 255, 255, 0.82)',
+    border: '1px solid rgba(112, 101, 75, 0.17)',
+    color: '#302d25',
     fontSize: '13px',
     outline: 'none',
+    boxShadow: 'inset 0 1px 2px rgba(58, 48, 27, 0.035)',
   },
   textarea: {
     width: '100%',
     boxSizing: 'border-box',
-    padding: '8px 10px',
-    borderRadius: '6px',
-    background: 'rgba(30, 41, 59, 0.8)',
-    border: '1px solid rgba(255, 255, 255, 0.12)',
-    color: '#ffffff',
+    padding: '10px 11px',
+    borderRadius: '11px',
+    background: 'rgba(255, 255, 255, 0.82)',
+    border: '1px solid rgba(112, 101, 75, 0.17)',
+    color: '#302d25',
     fontSize: '12px',
     outline: 'none',
     resize: 'vertical',
     fontFamily: 'inherit',
+    lineHeight: 1.5,
+    boxShadow: 'inset 0 1px 2px rgba(58, 48, 27, 0.035)',
   },
   aiBar: {
-    margin: '8px 16px 0 16px',
+    margin: '8px 16px 0',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: '8px',
+    flexWrap: 'wrap',
   },
   aiBtn: {
-    background: 'linear-gradient(135deg, #db2777 0%, #9333ea 100%)',
-    color: '#ffffff',
+    background: 'linear-gradient(135deg, #edcb70, #e3b84f)',
+    color: '#493710',
     border: 'none',
-    borderRadius: '8px',
-    padding: '7px 12px',
+    borderRadius: '11px',
+    padding: '9px 13px',
     fontSize: '12px',
     fontWeight: 600,
     cursor: 'pointer',
+    boxShadow: '0 5px 13px rgba(188, 145, 42, 0.18)',
   },
   aiMiniBtn: {
-    background: 'rgba(147, 51, 234, 0.2)',
-    border: '1px solid rgba(147, 51, 234, 0.4)',
-    borderRadius: '6px',
-    color: '#f0abfc',
+    background: 'rgba(244, 231, 196, 0.72)',
+    border: '1px solid rgba(199, 161, 75, 0.32)',
+    borderRadius: '9px',
+    color: '#775710',
     fontSize: '12px',
     cursor: 'pointer',
-    padding: '1px 6px',
-    lineHeight: 1.4,
+    padding: '4px 8px',
+    lineHeight: 1.3,
   },
   aiProviderText: {
     fontSize: '11px',
-    color: '#94a3b8',
+    color: '#777164',
   },
   linkBtn: {
     background: 'transparent',
     border: 'none',
-    color: '#a5b4fc',
+    color: '#846316',
     fontSize: '11px',
     cursor: 'pointer',
     textDecoration: 'underline',
     padding: 0,
   },
   aiError: {
-    margin: '6px 16px 0 16px',
+    margin: '6px 16px 0',
     padding: '8px 10px',
-    borderRadius: '8px',
+    borderRadius: '12px',
     fontSize: '12px',
-    background: 'rgba(239, 68, 68, 0.12)',
-    border: '1px solid rgba(239, 68, 68, 0.35)',
-    color: '#fca5a5',
+    background: '#fff0ee',
+    border: '1px solid #f1c9c3',
+    color: '#97493e',
   },
   explanationText: {
     fontSize: '11px',
-    color: '#94a3b8',
-    marginTop: '5px',
-    fontStyle: 'italic',
+    color: '#777164',
+    marginTop: '7px',
+    lineHeight: 1.4,
   },
   footer: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: '14px 20px',
-    borderTop: '1px solid rgba(255, 255, 255, 0.1)',
-    background: 'rgba(15, 23, 42, 0.95)',
+    gap: '12px',
+    padding: '13px 18px',
+    borderTop: '1px solid rgba(113, 94, 48, 0.13)',
+    background: 'rgba(255, 255, 255, 0.78)',
+    backdropFilter: 'blur(24px)',
+    boxShadow: '0 -8px 22px rgba(73, 62, 35, 0.035)',
   },
   toggleRow: {
     display: 'flex',
@@ -604,20 +632,20 @@ const styles: Record<string, React.CSSProperties> = {
   subtleBtn: {
     background: 'transparent',
     border: 'none',
-    color: '#94a3b8',
+    color: '#716b5e',
     fontSize: '12px',
     cursor: 'pointer',
     padding: '2px 4px',
   },
   fillBtn: {
-    background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
-    color: '#ffffff',
+    background: 'linear-gradient(135deg, #edc85e 0%, #ddb142 100%)',
+    color: '#40310f',
     border: 'none',
-    borderRadius: '8px',
-    padding: '9px 18px',
+    borderRadius: '13px',
+    padding: '11px 18px',
     fontSize: '13px',
     fontWeight: 600,
-    boxShadow: '0 4px 14px rgba(99, 102, 241, 0.35)',
+    boxShadow: '0 6px 16px rgba(190, 146, 38, 0.24)',
     transition: 'all 0.15s ease',
   },
 };

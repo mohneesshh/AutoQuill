@@ -91,42 +91,45 @@ function injectFloatingLauncher(): void {
     z-index: 2147483640;
     display: flex;
     align-items: center;
-    gap: 8px;
-    background: #0f172a;
-    border: 1px solid rgba(99, 102, 241, 0.4);
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(99, 102, 241, 0.2);
+    gap: 4px;
+    padding: 5px;
+    background: rgba(255, 253, 247, 0.95);
+    border: 1px solid rgba(202, 163, 69, 0.45);
+    box-shadow: 0 12px 30px rgba(67, 56, 31, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(18px) saturate(1.25);
     border-radius: 9999px;
-    padding: 7px 14px;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #ffffff;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
     user-select: none;
-    cursor: pointer;
     transition: transform 0.2s ease, box-shadow 0.2s ease;
   `;
 
+  // Scoped hover styles (IDs + !important so host-page CSS can't override them)
   pill.innerHTML = `
-    <div style="display: flex; align-items: center; gap: 8px;" id="aq-pill-action">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#818cf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <style>
+      #autoquill-floating-launcher:hover { transform: translateY(-2px); box-shadow: 0 16px 36px rgba(67, 56, 31, 0.24), inset 0 1px 0 rgba(255,255,255,.9) !important; }
+      #autoquill-floating-launcher #aq-pill-action {
+        display: flex !important; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; border-radius: 9999px;
+        cursor: pointer; color: #6b5214 !important; transition: background 150ms ease, color 150ms ease;
+      }
+      #autoquill-floating-launcher #aq-pill-action:hover { background: #f5e3ad !important; color: #4a3708 !important; }
+      #autoquill-floating-launcher #aq-pill-action span { font-size: 13px !important; font-weight: 600 !important; color: inherit !important; -webkit-text-fill-color: currentColor !important; line-height: 1.2; }
+      #autoquill-floating-launcher #aq-pill-close {
+        display: flex !important; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 9999px;
+        cursor: pointer; font-size: 13px; color: #8a8270 !important; transition: background 150ms ease, color 150ms ease;
+      }
+      #autoquill-floating-launcher #aq-pill-close:hover { background: rgba(168, 82, 73, 0.12) !important; color: #a85249 !important; }
+    </style>
+    <div id="aq-pill-action" title="Review & fill this form">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
         <path d="m15 5 4 4" />
       </svg>
-      <span style="font-size: 13px; font-weight: 600; background: linear-gradient(to right, #a5b4fc, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">
-        AutoQuill Review & Fill
-      </span>
+      <span>AutoQuill Review &amp; Fill</span>
     </div>
-    <div id="aq-pill-close" style="cursor: pointer; opacity: 0.5; font-size: 14px; margin-left: 4px; padding: 0 4px;" title="Dismiss">
-      ✕
-    </div>
+    <div id="aq-pill-close" title="Dismiss">✕</div>
   `;
 
   document.body.appendChild(pill);
-
-  pill.addEventListener('mouseenter', () => {
-    pill.style.transform = 'translateY(-2px)';
-  });
-  pill.addEventListener('mouseleave', () => {
-    pill.style.transform = 'translateY(0)';
-  });
 
   const action = pill.querySelector('#aq-pill-action');
   action?.addEventListener('click', () => {
