@@ -41,16 +41,19 @@ export function openReviewPanel(params: {
   shadowHost.id = 'autoquill-shadow-host';
   shadowHost.style.cssText = `
     position: fixed;
-    top: 0;
-    right: 0;
+    top: 12px;
+    right: 12px;
     width: 440px;
-    max-width: 90vw;
-    height: 100vh;
+    max-width: calc(100vw - 24px);
+    height: calc(100vh - 24px);
     z-index: 2147483647;
-    box-shadow: -10px 0 30px rgba(0, 0, 0, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    border-radius: 26px;
+    overflow: hidden;
+    box-shadow: 0 24px 70px rgba(66, 55, 31, 0.2), 0 4px 14px rgba(66, 55, 31, 0.09);
     display: flex;
     flex-direction: column;
-    animation: aq-slide-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: aq-slide-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   `;
 
   const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
@@ -66,6 +69,25 @@ export function openReviewPanel(params: {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
+    }
+    button, input, textarea { font: inherit; }
+    button { -webkit-tap-highlight-color: transparent; }
+    button:not(:disabled) { transition: transform 150ms ease, filter 150ms ease, box-shadow 150ms ease; }
+    button:not(:disabled):hover { filter: brightness(0.985); }
+    button:not(:disabled):active { transform: scale(0.985); }
+    input:focus, textarea:focus {
+      border-color: rgba(190, 148, 43, 0.62) !important;
+      box-shadow: 0 0 0 3px rgba(229, 195, 109, 0.2), inset 0 1px 2px rgba(58, 48, 27, 0.035) !important;
+    }
+    .aq-field-label { min-width: 0; overflow-wrap: anywhere; }
+    .aq-card-tools { flex-shrink: 0; max-width: 52%; justify-content: flex-end; flex-wrap: wrap; }
+    .aq-field-card:hover { box-shadow: 0 8px 22px rgba(73, 62, 35, 0.08), inset 0 1px 0 rgba(255,255,255,.85) !important; }
+    @media (max-width: 390px) {
+      .aq-card-header { flex-wrap: wrap; }
+      .aq-card-tools { max-width: 100%; margin-left: 25px; justify-content: flex-start; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
     }
   `;
   shadowRoot.appendChild(styleEl);

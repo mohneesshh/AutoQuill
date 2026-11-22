@@ -26,3 +26,140 @@ body {
 .glass {
   @apply bg-white/5 backdrop-blur-md border border-white/10 rounded-xl;
 }
+
+/* ---- AutoQuill warm glass theme ---- */
+:root {
+  color-scheme: light;
+  --aq-ink: #302e27;
+  --aq-muted: #706d63;
+  --aq-gold: #d9ad43;
+  --aq-border: rgba(133, 116, 74, 0.17);
+}
+
+html {
+  min-width: 0;
+  background: #f8f6ef;
+}
+
+body {
+  color: var(--aq-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+  background-color: #f8f6ef;
+  background-image:
+    radial-gradient(ellipse at 8% 0%, rgba(255, 227, 148, 0.32), transparent 37rem),
+    radial-gradient(ellipse at 100% 7%, rgba(230, 221, 248, 0.34), transparent 32rem),
+    linear-gradient(145deg, #fbfaf6 0%, #f5f2e9 100%);
+}
+
+[class~="font-sans"] {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif !important;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+button:active:not(:disabled) { transform: scale(0.985); }
+button:disabled { cursor: not-allowed; }
+input, select, textarea { color: var(--aq-ink); }
+select option { color: var(--aq-ink); background: #fffdf8; }
+input:focus, select:focus, textarea:focus {
+  border-color: rgba(190, 148, 43, 0.62) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(229, 195, 109, 0.19) !important;
+}
+
+/* Light canvas and translucent surfaces */
+[class~="bg-slate-950"] { background-color: rgba(248, 246, 239, 0.62) !important; }
+[class~="bg-slate-950/40"] { background-color: rgba(255, 255, 255, 0.66) !important; }
+[class~="bg-slate-950/60"] { background-color: rgba(255, 255, 255, 0.74) !important; }
+[class~="bg-slate-900/30"] { background-color: rgba(255, 255, 255, 0.54) !important; }
+[class~="bg-slate-900/40"] { background-color: rgba(255, 255, 255, 0.62) !important; }
+[class~="bg-slate-900/60"] { background-color: rgba(255, 255, 255, 0.76) !important; }
+[class~="bg-slate-900/80"] { background-color: rgba(255, 255, 255, 0.86) !important; }
+[class~="bg-slate-800"] { background-color: rgba(255, 255, 255, 0.78) !important; }
+[class~="bg-slate-800/40"] { background-color: rgba(245, 237, 215, 0.67) !important; }
+[class~="bg-slate-800/80"] { background-color: rgba(255, 255, 255, 0.83) !important; }
+[class~="bg-slate-700"] { background-color: #eee9dc !important; }
+[class~="bg-indigo-600"], [class~="bg-indigo-500"] { background-color: #e7bd54 !important; }
+[class~="bg-indigo-600/20"] { background-color: rgba(229, 191, 83, 0.2) !important; }
+[class~="bg-indigo-600/30"] { background-color: rgba(229, 191, 83, 0.3) !important; }
+[class~="bg-indigo-500/10"] { background-color: rgba(229, 191, 83, 0.14) !important; }
+[class~="bg-emerald-500/10"] { background-color: #e9f5ed !important; }
+[class~="bg-emerald-600"] { background-color: #66a77a !important; }
+[class~="bg-blue-950"] { background-color: #eaf2fa !important; }
+[class~="bg-red-950"] { background-color: #fcecea !important; }
+[class~="bg-emerald-950"] { background-color: #eaf5ec !important; }
+[class~="bg-rose-950/30"] { background-color: rgba(250, 230, 226, 0.72) !important; }
+
+/* Warm ink, quiet secondary text, and soft outlines */
+[class~="text-white"], [class~="text-slate-100"], [class~="text-slate-200"], [class~="text-slate-300"] { color: #302e27 !important; }
+[class~="text-slate-400"] { color: #706d63 !important; }
+[class~="text-slate-500"] { color: #898477 !important; }
+[class~="text-indigo-300"], [class~="text-indigo-400"] { color: #80631c !important; }
+[class~="text-purple-300"] { color: #775d83 !important; }
+[class~="text-amber-400"] { color: #8a6517 !important; }
+[class~="text-blue-200"] { color: #345f82 !important; }
+[class~="text-emerald-200"], [class~="text-emerald-400"] { color: #32734a !important; }
+[class~="text-red-200"] { color: #984e45 !important; }
+[class~="text-rose-400"] { color: #a85249 !important; }
+
+[class~="border-slate-800"], [class~="border-slate-800/80"], [class~="border-slate-700"],
+[class~="border-slate-700/50"], [class~="border-slate-700/60"], [class~="border-slate-700/80"] {
+  border-color: var(--aq-border) !important;
+}
+[class~="border-indigo-500"], [class~="border-indigo-500/20"], [class~="border-indigo-500/30"],
+[class~="border-indigo-500/40"], [class~="border-indigo-500/60"] { border-color: rgba(195, 151, 45, 0.32) !important; }
+[class~="border-purple-500/30"] { border-color: rgba(145, 113, 160, 0.28) !important; }
+
+/* Recolor existing gradients and shadows to the warm accent */
+[class~="from-indigo-600"] { --tw-gradient-from: #e8c45f var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(232 196 95 / 0) var(--tw-gradient-to-position) !important; }
+[class~="from-indigo-500"] { --tw-gradient-from: #edcf76 var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(237 207 118 / 0) var(--tw-gradient-to-position) !important; }
+[class~="to-indigo-400"] { --tw-gradient-to: #f0d681 var(--tw-gradient-to-position) !important; }
+[class~="to-indigo-500"] { --tw-gradient-to: #d9ad43 var(--tw-gradient-to-position) !important; }
+[class~="from-pink-600"] { --tw-gradient-from: #edcc79 var(--tw-gradient-from-position) !important; --tw-gradient-to: rgb(237 204 121 / 0) var(--tw-gradient-to-position) !important; }
+[class~="to-purple-600"] { --tw-gradient-to: #d7c5e7 var(--tw-gradient-to-position) !important; }
+[class~="via-indigo-100"] { --tw-gradient-via: #f8edcf var(--tw-gradient-via-position) !important; }
+[class~="to-indigo-200"], [class~="to-indigo-300"] { --tw-gradient-to: #c9a750 var(--tw-gradient-to-position) !important; }
+[class~="shadow-indigo-500/20"] { --tw-shadow-color: rgba(190, 146, 38, 0.19) !important; }
+
+[class~="text-transparent"][class~="bg-clip-text"] {
+  color: #4c422a !important;
+  -webkit-text-fill-color: #4c422a !important;
+  background-image: none !important;
+}
+
+[class~="text-[10px]"] { font-size: 11px !important; }
+[class~="text-[11px]"] { font-size: 12px !important; }
+[class~="text-[10px]"], [class~="text-[11px]"] { line-height: 1.45; }
+
+/* Elevated cards and frosted navigation */
+[class~="bg-slate-900/40"], [class~="bg-slate-900/60"], [class~="bg-slate-900/80"],
+[class~="bg-slate-800"], [class~="bg-slate-800/80"] {
+  box-shadow: 0 8px 24px rgba(74, 62, 36, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.86);
+}
+[class~="backdrop-blur"] { backdrop-filter: blur(18px); }
+[class~="bg-clip-text"] { letter-spacing: -0.02em; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: rgba(139, 122, 78, 0.27); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(139, 122, 78, 0.42); }
+::-webkit-scrollbar-track { background: transparent; }
+
+@media (max-width: 640px) {
+  #root > .min-h-screen > header > div {
+    height: auto;
+    min-height: 4rem;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+  #root > .min-h-screen > header > div > div + div { width: 100%; flex-wrap: wrap; }
+  #root > .min-h-screen > div.max-w-6xl { padding: 18px 16px 28px; gap: 16px; }
+  #root aside { gap: 6px; }
+  #root aside button { width: auto; min-width: max-content; }
+}
