@@ -72,9 +72,20 @@ export function openReviewPanel(params: {
     }
     button, input, textarea { font: inherit; }
     button { -webkit-tap-highlight-color: transparent; }
-    button:not(:disabled) { transition: transform 150ms ease, filter 150ms ease, box-shadow 150ms ease; }
-    button:not(:disabled):hover { filter: brightness(0.985); }
-    button:not(:disabled):active { transform: scale(0.985); }
+    button:not(:disabled) { cursor: pointer; transition: transform 150ms ease, filter 150ms ease, box-shadow 150ms ease, background 150ms ease, color 150ms ease; }
+    button:not(:disabled):active { transform: scale(0.97); }
+    .aq-btn-primary:not(:disabled):hover {
+      background: linear-gradient(135deg, #e6bd4c, #d4a535) !important;
+      color: #3a2b08 !important;
+      box-shadow: 0 8px 20px rgba(190, 146, 38, 0.32) !important;
+      transform: translateY(-1px);
+    }
+    .aq-btn-soft:not(:disabled):hover {
+      background: rgba(236, 214, 156, 0.75) !important;
+      color: #5c430b !important;
+    }
+    .aq-btn-text:not(:disabled):hover { color: #5c430b !important; text-decoration: underline; }
+    button:focus-visible { outline: 2px solid rgba(201, 158, 52, 0.7); outline-offset: 2px; }
     input:focus, textarea:focus {
       border-color: rgba(190, 148, 43, 0.62) !important;
       box-shadow: 0 0 0 3px rgba(229, 195, 109, 0.2), inset 0 1px 2px rgba(58, 48, 27, 0.035) !important;

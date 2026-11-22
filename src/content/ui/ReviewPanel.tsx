@@ -247,7 +247,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
           <span style={styles.title}>AutoQuill Review & Fill</span>
           <span style={styles.countPill}>{initialSuggestions.length} fields</span>
         </div>
-        <button style={styles.closeBtn} onClick={onClose} title="Close Panel">
+        <button className="aq-btn-soft" style={styles.closeBtn} onClick={onClose} title="Close Panel">
           ✕
         </button>
       </div>
@@ -262,6 +262,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
         {aiProvider ? (
           <>
             <button
+              className="aq-btn-primary"
               style={{ ...styles.aiBtn, opacity: aiBusy || emptyHandles.length === 0 ? 0.6 : 1 }}
               disabled={!!aiBusy || emptyHandles.length === 0}
               onClick={() => askAI(emptyHandles, 'all')}
@@ -276,7 +277,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
         ) : (
           <span style={styles.aiProviderText}>
             ✨ AI answers are off.{' '}
-            <button style={styles.linkBtn} onClick={() => chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS_PAGE' })}>
+            <button className="aq-btn-text" style={styles.linkBtn} onClick={() => chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS_PAGE' })}>
               Add an API key
             </button>
           </span>
@@ -325,6 +326,7 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
                   {getTierBadge(s)}
                   {aiProvider && (
                     <button
+                      className="aq-btn-soft"
                       style={styles.aiMiniBtn}
                       disabled={!!aiBusy}
                       onClick={() => askAI([s.fieldHandle], s.fieldHandle)}
@@ -370,16 +372,17 @@ export const ReviewPanel: React.FC<ReviewPanelProps> = ({
       {/* Action Footer */}
       <div style={styles.footer}>
         <div style={styles.toggleRow}>
-          <button style={styles.subtleBtn} onClick={() => handleSelectAll(true)}>
+          <button className="aq-btn-text" style={styles.subtleBtn} onClick={() => handleSelectAll(true)}>
             Select All
           </button>
-          <span style={{ color: '#475569' }}>|</span>
-          <button style={styles.subtleBtn} onClick={() => handleSelectAll(false)}>
+          <span style={{ color: '#c9c2b0' }}>|</span>
+          <button className="aq-btn-text" style={styles.subtleBtn} onClick={() => handleSelectAll(false)}>
             Clear
           </button>
         </div>
 
         <button
+          className="aq-btn-primary"
           style={{
             ...styles.fillBtn,
             opacity: selectedCount === 0 || isFilling ? 0.6 : 1,
