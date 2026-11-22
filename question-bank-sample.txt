@@ -1,0 +1,19 @@
+﻿Question: Tell me about yourself.
+Alternative wording: Please introduce yourself, Give us a brief overview of your background
+Answer: I am a software developer with experience building reliable, user-friendly applications. I enjoy solving practical problems, learning new tools, and working with a team to deliver useful products.
+
+Question: Why are you interested in this role?
+Alternative wording: Why do you want to work here?, What attracted you to this position?
+Answer: I am interested in this role because it combines meaningful product work with the kind of technical challenges I enjoy. I would bring curiosity, clear communication, and a focus on delivering dependable results.
+
+Question: Describe a project you are proud of.
+Alternative wording: What is a significant project you have worked on?, Tell us about a project you enjoyed building
+Answer: I built a tool that automated a repetitive workflow for its users. I worked on the design and implementation, gathered feedback, and refined the experience. The result saved time and made the process easier to complete.
+
+Question: What is your greatest strength?
+Alternative wording: What are your key strengths?, What do you do especially well?
+Answer: One of my greatest strengths is breaking a complex problem into manageable steps. I communicate progress, check details carefully, and adapt when new information changes the plan.
+
+Question: When could you start?
+Alternative wording: What is your availability?, What is your notice period?
+Answer: I can discuss a start date that works with the team and my current commitments.
