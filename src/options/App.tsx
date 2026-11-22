@@ -38,6 +38,7 @@ import {
   ExtractedResumeData,
 } from '../resume/resumeExtractor';
 import { builtinAvailability, downloadBuiltinModel } from '../ai/builtin';
+import { createAnswerEntries, extractTextFromDOCX, parseAnswerBankText } from '../answerBank/importer';
 
 const KEY_PROVIDERS = [
   { id: 'gemini', name: 'Google Gemini', keyUrl: 'https://aistudio.google.com/apikey', hint: 'Free tier available' },
@@ -101,6 +102,8 @@ export const App: React.FC = () => {
   const [extractedResume, setExtractedResume] = useState<ExtractedResumeData | null>(null);
   const [isRefiningResume, setIsRefiningResume] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const answerBankInputRef = useRef<HTMLInputElement>(null);
+  const [isImportingAnswerBank, setIsImportingAnswerBank] = useState(false);
 
   // AI settings draft (saved explicitly so the user can test first)
   const [aiDraft, setAiDraft] = useState<AISettings | null>(null);
@@ -270,6 +273,34 @@ export const App: React.FC = () => {
     await deleteAnswer(id);
     setAnswers(await getAllAnswers());
     showToast('Answer removed.');
+  };
+
+  const handleAnswerBankUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIsImportingAnswerBank(true);
+    try {
+      const buffer = await file.arrayBuffer();
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      const isDocx = file.name.toLowerCase().endsWith('.docx') ||
+        file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      if (!isPdf && !isDocx) throw new Error('Choose a PDF or Word (.docx) question bank.');
+      const text = isPdf ? await extractTextFromPDF(buffer) : await extractTextFromDOCX(buffer);
+      const parsed = parseAnswerBankText(text);
+      if (!parsed.length) {
+        throw new Error('No Q&A entries found. Use “Question:”, “Answer:”, and optional “Alternative wording:” labels, or a Question / Answer table.');
+      }
+      const imported = createAnswerEntries(parsed);
+      for (const answer of imported) await saveAnswer(answer);
+      setAnswers(await getAllAnswers());
+      showToast(`Imported ${imported.length} answer${imported.length === 1 ? '' : 's'} from ${file.name}.`);
+    } catch (err) {
+      console.error('Failed to import question bank:', err);
+      showToast(err instanceof Error ? err.message : 'Could not read this question bank.', 'error');
+    } finally {
+      setIsImportingAnswerBank(false);
+    }
   };
 
   // Resume Upload Handler
@@ -647,7 +678,7 @@ export const App: React.FC = () => {
           {/* TAB 1: Profile & Facts */}
           {activeTab === 'facts' && activeProfile && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-4 gap-4">
                 <div>
                   <h2 className="text-lg font-bold text-white flex items-center gap-2">
                     {activeProfile.name}
@@ -788,13 +819,33 @@ export const App: React.FC = () => {
                     Supports <code>{'{company}'}</code> and <code>{'{role}'}</code> dynamic placeholders.
                   </p>
                 </div>
-                <button
-                  onClick={() => openAnswerForm()}
-                  className="text-xs px-3 py-1.5 rounded-lg bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600/30 font-medium transition"
-                >
-                  + Add Answer
-                </button>
+                <div className="flex shrink-0 gap-2">
+                  <input
+                    ref={answerBankInputRef}
+                    type="file"
+                    accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    className="hidden"
+                    onChange={handleAnswerBankUpload}
+                  />
+                  <button
+                    onClick={() => answerBankInputRef.current?.click()}
+                    disabled={isImportingAnswerBank}
+                    className="text-xs px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 font-medium transition disabled:opacity-50"
+                  >
+                    {isImportingAnswerBank ? 'Importing…' : 'Upload PDF / DOCX'}
+                  </button>
+                  <button
+                    onClick={() => openAnswerForm()}
+                    className="text-xs px-3 py-1.5 rounded-lg bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600/30 font-medium transition"
+                  >
+                    + Add Answer
+                  </button>
+                </div>
               </div>
+
+              <p className="-mt-4 text-[11px] text-slate-500">
+                Import runs on this device. Use labeled blocks (<code>Question:</code>, <code>Answer:</code>, optional <code>Alternative wording:</code>) or a table with Question and Answer columns. Scanned PDFs need selectable text.
+              </p>
 
               {/* Add Answer form */}
               {showAddAnswer && renderAnswerForm()}
