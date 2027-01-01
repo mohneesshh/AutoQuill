@@ -20,7 +20,7 @@ const DEFAULT_MODELS = {
 
 type CloudProvider = keyof typeof DEFAULT_MODELS;
 
-export class AIError extends Error {}
+export class AIError extends Error { }
 
 /** Returns a short human-readable description of which AI will be used, or null if none. */
 export async function describeProvider(ai: AISettings): Promise<string | null> {
